@@ -34,6 +34,10 @@
     for (let i = 0; i < n; i++) { sab += (a[i] - ma) * (b[i] - mb); saa += (a[i] - ma) ** 2; sbb += (b[i] - mb) ** 2; }
     return sab / Math.sqrt(saa * sbb);
   };
+  // uncertainty: Wilson 95% range for a win rate (treats matches as independent, so it is approximate), Fisher-z range for r
+  const wilson = (wins, n) => { const z = 1.96, p = wins / n, d = 1 + z * z / n, c = p + z * z / (2 * n), h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)); return [100 * (c - h) / d, 100 * (c + h) / d]; };
+  const winCI = (winPct, n) => wilson(Math.round(winPct / 100 * n), n);
+  const rCI = (r, n) => { const z = Math.atanh(r), se = 1 / Math.sqrt(n - 3); return [Math.tanh(z - 1.96 * se), Math.tanh(z + 1.96 * se)]; };
   const strength = r => Math.abs(r) < 0.2 ? "barely" : Math.abs(r) < 0.4 ? "weakly" : Math.abs(r) < 0.6 ? "moderately" : "strongly";
   const topBy = (key, k) => DATA.players.slice().sort((a, b) => b[key] - a[key]).slice(0, k).map(p => p.id);
   const GROUPS = { servers: new Set(topBy("ace", 8)), winners: new Set(topBy("win", 8)) };
@@ -41,7 +45,7 @@
   // ---------- store (tiny publish/subscribe so linked graphics stay in sync) ----------
   function createStore(init) {
     const state = Object.assign({ measure: "ace", surface: "All", color: true, trend: true, labels: true,
-      selected: null, hover: null, brush: null, highlight: "none", minMatches: null }, init || {});
+      selected: null, hover: null, brush: null, highlight: "none", minMatches: null, uncert: true }, init || {});
     const subs = [];
     return { get: () => state, on: fn => subs.push(fn),
       set(patch) { const prev = Object.assign({}, state); Object.assign(state, patch); subs.forEach(fn => fn(state, patch, prev)); } };
@@ -58,17 +62,19 @@
   // ======================================================================== scatterplot
   function Scatter(host, store, opts) {
     opts = opts || {};
-    const W = opts.width || 760, H = opts.height || 520, m = { l: 70, r: 92, t: 50, b: 64 };
+    const W = opts.width || 760, H = opts.height || 520, m = { l: 70, r: 92, t: 50, b: 80 };
     const yKey = opts.y || "win";
     const svg = d3.select(host).append("svg").attr("class", "chart").attr("viewBox", [0, 0, W, H])
       .attr("role", "img").attr("aria-label", "Scatterplot: one dot per ATP player, 2015 to 2024");
     const x = d3.scaleLinear().range([m.l, W - m.r]), y = d3.scaleLinear().range([H - m.b, m.t]);
     const gGrid = svg.append("g"), gx = svg.append("g").attr("transform", `translate(0,${H - m.b})`).attr("class", "axis"),
       gy = svg.append("g").attr("transform", `translate(${m.l},0)`).attr("class", "axis");
-    const xTitle = svg.append("text").attr("class", "axis-title").attr("x", (m.l + W - m.r) / 2).attr("y", H - 14).attr("text-anchor", "middle");
+    const xTitle = svg.append("text").attr("class", "axis-title").attr("x", (m.l + W - m.r) / 2).attr("y", H - 34).attr("text-anchor", "middle");
+    const capt = svg.append("text").attr("class", "small").attr("x", (m.l + W - m.r) / 2).attr("y", H - 10).attr("text-anchor", "middle");
     svg.append("text").attr("class", "axis-title").attr("transform", `translate(16,${(m.t + H - m.b) / 2}) rotate(-90)`).attr("text-anchor", "middle").text(MEASURES[yKey].axis);
     const ref = svg.append("g"), notes = svg.append("g").attr("pointer-events", "none");
     const brushG = svg.append("g").attr("class", "brush");
+    const errG = svg.append("g").attr("pointer-events", "none");   // 95% range bars sit behind the dots
     const dotsG = svg.append("g"), trendG = svg.append("g").attr("pointer-events", "none"), labG = svg.append("g").attr("pointer-events", "none");
     const legend = svg.append("g").attr("transform", `translate(${m.l},22)`);
     const readout = svg.append("text").attr("class", "readout").attr("x", W - m.r).attr("y", 22).attr("text-anchor", "end");
@@ -76,7 +82,7 @@
     let rows = [];
     const brush = d3.brush().extent([[m.l, m.t], [W - m.r, H - m.b]]).on("brush end", e => {
       if (!e.sourceEvent) return;                           // ignore programmatic moves
-      if (!e.selection) { if (e.type === "end") store.set({ brush: null }); return; }
+      if (!e.selection) { if (e.type === "end") store.set({ brush: null, selected: null }); return; }   // click on the background clears the brush and the selection
       const [[px0, py0], [px1, py1]] = e.selection;
       store.set({ brush: { x0: x.invert(px0), x1: x.invert(px1), y0: y.invert(py1), y1: y.invert(py0) } });
     });
@@ -85,10 +91,10 @@
     const inBrush = (d, b) => d.x >= b.x0 && d.x <= b.x1 && d.y >= b.y0 && d.y <= b.y1;
 
     function render(animate) {
-      const st = store.get(), dur = animate && !REDUCE ? 650 : 0;
+      const st = store.get(), dur = animate && !REDUCE ? (animate === true ? 650 : animate) : 0;
       rows = viewRows(st, yKey);
       if (rows.length) {
-        const xs = rows.map(d => d.x), ys = rows.map(d => d.y);
+        const xs = rows.map(d => d.x), ys = rows.flatMap(d => yKey === "win" && st.uncert ? winCI(d.y, d.n) : [d.y]);
         x.domain([Math.floor(d3.min(xs) - 1), Math.ceil(d3.max(xs) + 1)]).nice();
         y.domain([Math.floor(d3.min(ys) / 5 - 0.2) * 5, Math.ceil(d3.max(ys) / 5 + 0.2) * 5]);
       }
@@ -118,6 +124,11 @@
         .on("mouseleave", () => { store.set({ hover: null }); hideTip(); })
         .on("click", (e, d) => { e.stopPropagation(); store.set({ selected: store.get().selected === d.p.id ? null : d.p.id }); });
       enter.merge(dots).transition().duration(dur).attr("cx", d => x(d.x)).attr("cy", d => y(d.y));
+      const eb = errG.selectAll("line.eb").data(yKey === "win" ? rows : [], d => d.p.id);
+      eb.exit().remove();
+      eb.enter().append("line").attr("class", "eb").merge(eb).transition().duration(dur)
+        .attr("x1", d => x(d.x)).attr("x2", d => x(d.x)).attr("y1", d => y(winCI(d.y, d.n)[0])).attr("y2", d => y(winCI(d.y, d.n)[1]));
+      capt.text(yKey === "win" && st.uncert ? "Thin bars: 95% range of each player's win rate (wider when a player has fewer matches)" : "");
       legend.selectAll("*").remove();
       if (st.color) {
         TIER_ORDER.forEach((t, i) => {
@@ -145,7 +156,7 @@
 
     function tipHtml(d) {
       const st = store.get();
-      return `<b>${d.p.name}</b><br>${MEASURES[st.measure].label}: ${f1(d.x)}%<br>${MEASURES[yKey].label}: ${f1(d.y)}%<br>` +
+      return `<b>${d.p.name}</b><br>${MEASURES[st.measure].label}: ${f1(d.x)}%<br>${MEASURES[yKey].label}: ${f1(d.y)}%${yKey === "win" ? ` (95% range ${f1(winCI(d.y, d.n)[0])}–${f1(winCI(d.y, d.n)[1])}%)` : ""}<br>` +
              `${f0(d.n)} matches · ${TIER_LABEL[d.p.tier]}`;
     }
 
@@ -160,6 +171,10 @@
         .attr("stroke-width", d => d.p.id === st.selected ? 2.5 : d.p.id === st.hover ? 2 : 0.9)
         .attr("opacity", d => d.p.id === st.selected ? 1 : dim(d) ? 0.15 : fade ? 0.45 : 0.92);
       dotsG.selectAll("circle").filter(d => d.p.id === st.selected || d.p.id === st.hover).raise();
+      errG.selectAll("line.eb")
+        .attr("stroke", d => d.p.id === st.selected ? ACCENT : d.p.id === st.hover ? INK : "#7b8591")
+        .attr("stroke-width", d => d.p.id === st.selected ? 3 : d.p.id === st.hover ? 2.4 : 1.2)
+        .attr("opacity", d => d.p.id === st.selected || d.p.id === st.hover ? 1 : !st.uncert ? 0 : dim(d) ? 0.05 : fade ? 0.12 : 0.32);
       drawLabels();
     }
 
@@ -192,8 +207,8 @@
     store.on((st, patch) => {
       if ("measure" in patch || "surface" in patch || "minMatches" in patch) {
         if (st.brush) { st.brush = null; brushG.call(brush.move, null); }
-        render(true);
-      } else if ("color" in patch || "labels" in patch) render(false);
+        render("minMatches" in patch ? 250 : true);
+      } else if ("color" in patch || "labels" in patch || "uncert" in patch) render(false);
       else if ("trend" in patch) renderTrend();
       else if ("brush" in patch && !st.brush) { brushG.call(brush.move, null); restyle(0); }
       else restyle(0);
@@ -337,6 +352,8 @@
         g.append("circle").attr("cx", sx(p[k])).attr("cy", 30).attr("r", 6.5).attr("fill", ACCENT).attr("stroke", "#fff").attr("stroke-width", 1.5);
       });
       root.append("p").attr("class", "tiny").text("Grey ticks are all 246 players. The black line is the typical player.");
+      const wr = winCI(p.win, p.m);
+      root.append("p").attr("class", "tiny").html(`Win rate ${f1(p.win)}% comes from ${f0(p.m)} matches, so its 95% range is ${f1(wr[0])}% to ${f1(wr[1])}%.`);
       root.append("h4").text("In their own matches");
       [["Wins when they hit more aces than the opponent", p.wo, p.no, "#0f766e"], ["Wins when the opponent hits more aces", p.wd, p.nd, "#9a3412"]].forEach(([t, v, n, c]) => {
         const row = root.append("div").attr("class", "bar-row");
@@ -402,9 +419,9 @@
       const st = store.get(), rows = viewRows(st), L = MEASURES[st.measure].label.toLowerCase();
       q.text(`Does ${L} go with winning${st.surface === "All" ? "" : " on " + st.surface.toLowerCase() + " courts"}?`);
       if (rows.length < 12) { t.html("Too few players meet the minimum number of matches. Lower the minimum to see more."); return; }
-      const r = pearson(rows.map(d => d.x), rows.map(d => d.y)), k = Math.min(5, Math.floor(rows.length / 4));
+      const r = pearson(rows.map(d => d.x), rows.map(d => d.y)), rc = rCI(r, rows.length), k = Math.min(5, Math.floor(rows.length / 4));
       const sorted = rows.slice().sort((a, b) => b.x - a.x), top = d3.mean(sorted.slice(0, k), d => d.y), bot = d3.mean(sorted.slice(-k), d => d.y);
-      t.html(`${MEASURES[st.measure].label} goes <b>${r < -0.2 ? "against" : strength(r)}</b> with winning (<i>r</i> = ${r.toFixed(2)}). ` +
+      t.html(`${MEASURES[st.measure].label} goes <b>${r < -0.2 ? "against" : strength(r)}</b> with winning (<i>r</i> = ${r.toFixed(2)}, 95% range ${rc[0].toFixed(2)} to ${rc[1].toFixed(2)}). ` +
         `The ${k} players with the highest ${L} win <b class="score">${f1(top)}%</b> of their matches on average, and the ${k} with the lowest win <b class="score">${f1(bot)}%</b>.`);
     }
     store.on((st, patch) => { if ("measure" in patch || "surface" in patch || "minMatches" in patch) render(); });
@@ -450,7 +467,7 @@
     }
     if (opts.toggles !== false) {
       const row = root.append("div").attr("class", "ctl toggles");
-      [["color", "Color by best ranking"], ["trend", "Trend line"], ["labels", "Label notable players"]].forEach(([k, t]) => {
+      [["color", "Color by best ranking"], ["trend", "Trend line"], ["labels", "Label notable players"], ["uncert", "Show win-rate uncertainty"]].forEach(([k, t]) => {
         const lab = row.append("label").attr("class", "chk");
         lab.append("input").attr("type", "checkbox").property("checked", store.get()[k]).on("change", function () { store.set({ [k]: this.checked }); });
         lab.append("span").text(t);
@@ -460,7 +477,7 @@
       row.append("input").attr("type", "search").attr("class", "search").attr("placeholder", "Find a player…").attr("aria-label", "Find a player").attr("list", "names-" + (opts.id || "x"))
         .on("change", function () { const p = byName.get(this.value); if (p) { store.set({ selected: p.id }); this.value = ""; } });
       row.append("button").attr("class", "chip reset").attr("type", "button").text("Reset").on("click", () => {
-        store.set({ measure: "ace", surface: "All", color: true, trend: true, labels: true, selected: null, brush: null, highlight: "none", minMatches: null });
+        store.set({ measure: "ace", surface: "All", color: true, trend: true, labels: true, selected: null, brush: null, highlight: "none", minMatches: null, uncert: true });
         root.selectAll("input[type=checkbox]").property("checked", true); syncs.forEach(f => f());
       });
     }

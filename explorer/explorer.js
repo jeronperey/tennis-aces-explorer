@@ -8,6 +8,7 @@
   if (["servers", "winners"].includes(q.get("group"))) init.highlight = q.get("group");
   if (isFinite(+q.get("min")) && q.get("min")) init.minMatches = +q.get("min");
   ["color", "trend", "labels"].forEach(k => { if (q.get(k) === "0") init[k] = false; });
+  if (q.get("unc") === "0") init.uncert = false;
   if (q.get("select") && byName.has(q.get("select"))) init.selected = byName.get(q.get("select")).id;
   if (q.get("brush")) { const [x0, x1, y0, y1] = q.get("brush").split(",").map(Number); if ([x0, x1, y0, y1].every(isFinite)) init.brush = { x0, x1, y0, y1 }; }
   const store = createStore(init);
@@ -24,6 +25,7 @@
     if (st.highlight !== "none") p.set("group", st.highlight);
     if (st.minMatches != null) p.set("min", st.minMatches);
     ["color", "trend", "labels"].forEach(k => { if (!st[k]) p.set(k, "0"); });
+    if (!st.uncert) p.set("unc", "0");
     if (st.selected != null) p.set("select", Aces.byId.get(st.selected).name);
     if (st.brush) p.set("brush", [st.brush.x0, st.brush.x1, st.brush.y0, st.brush.y1].map(v => v.toFixed(1)).join(","));
     history.replaceState(null, "", p.toString() ? "?" + p : location.pathname);
