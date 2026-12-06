@@ -13,7 +13,7 @@
   if (q.get("brush")) { const [x0, x1, y0, y1] = q.get("brush").split(",").map(Number); if ([x0, x1, y0, y1].every(isFinite)) init.brush = { x0, x1, y0, y1 }; }
   const store = createStore(init);
   Presets("#presets", store);
-  Controls("#controls", store, { id: "explorer", slider: true });
+  Controls("#controls", store, { id: "explorer", slider: true, only: ["uncert"] });   // fewer overlay toggles: ranking color, trend line and labels are always on
   Insight("#chart-q", "#insight", store);
   Scatter("#chart", store, { cornerNotes: true });
   BrushSummary("#brush", store);

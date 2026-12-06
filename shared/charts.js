@@ -78,6 +78,7 @@
     const dotsG = svg.append("g"), trendG = svg.append("g").attr("pointer-events", "none"), labG = svg.append("g").attr("pointer-events", "none");
     const legend = svg.append("g").attr("transform", `translate(${m.l},22)`);
     const readout = svg.append("text").attr("class", "readout").attr("x", W - m.r).attr("y", 22).attr("text-anchor", "end");
+    const readout2 = svg.append("text").attr("class", "small").attr("x", W - m.r).attr("y", 40).attr("text-anchor", "end");
 
     let rows = [];
     const brush = d3.brush().extent([[m.l, m.t], [W - m.r, H - m.b]]).on("brush end", e => {
@@ -128,7 +129,7 @@
       eb.exit().remove();
       eb.enter().append("line").attr("class", "eb").merge(eb).transition().duration(dur)
         .attr("x1", d => x(d.x)).attr("x2", d => x(d.x)).attr("y1", d => y(winCI(d.y, d.n)[0])).attr("y2", d => y(winCI(d.y, d.n)[1]));
-      capt.text(yKey === "win" && st.uncert ? "Thin bars: 95% range of each player's win rate (wider when a player has fewer matches)" : "");
+      capt.text(yKey === "win" && st.uncert ? "Thin bars: 95% range of each win rate" : "");
       legend.selectAll("*").remove();
       if (st.color) {
         TIER_ORDER.forEach((t, i) => {
@@ -146,6 +147,7 @@
       trendG.selectAll("*").remove();
       const r = rows.length > 2 ? pearson(rows.map(d => d.x), rows.map(d => d.y)) : NaN;
       readout.text(isNaN(r) ? "" : `r = ${r.toFixed(2)} · ${rows.length} players`);
+      readout2.text(isNaN(r) || rows.length < 5 ? "" : `95% range ${rCI(r, rows.length)[0].toFixed(2)} to ${rCI(r, rows.length)[1].toFixed(2)}`);
       if (!st.trend || rows.length < 3) return;
       const xs = rows.map(d => d.x), ys = rows.map(d => d.y), mx = d3.mean(xs), my = d3.mean(ys);
       const slope = d3.sum(rows, d => (d.x - mx) * (d.y - my)) / d3.sum(rows, d => (d.x - mx) ** 2), icpt = my - slope * mx;
@@ -330,9 +332,7 @@
       const id = store.get().selected; root.selectAll("*").remove();
       if (id == null) {
         root.append("h3").attr("class", "q").text("Who is this player?");
-        root.append("p").attr("class", "hint").text("Click a dot to see that player's profile. Try:");
-        const row = root.append("div").attr("class", "chips");
-        ["Ivo Karlovic", "Novak Djokovic", "Rafael Nadal"].forEach(n => row.append("button").attr("class", "chip").text(n).on("click", () => store.set({ selected: byName.get(n).id })));
+        root.append("p").attr("class", "hint").text("Click a dot to see that player.");
         return;
       }
       const p = byId.get(id);
@@ -344,34 +344,31 @@
         const ext = d3.extent(DATA.players, d => d[k]), sx = d3.scaleLinear(ext, [8, W - 66]), y0 = i * sh + 4;
         const g = svg.append("g").attr("transform", `translate(0,${y0})`);
         g.append("text").attr("class", "small bold").attr("x", 8).attr("y", 12).text(label);
-        const pc = pctile(k, p[k]);
-        g.append("text").attr("class", "small").attr("x", W - 2).attr("y", 12).attr("text-anchor", "end").text(`${f1(p[k])}% · ` + (pc === 0 ? "lowest of all players" : `above ${pc}% of players`));
+        g.append("text").attr("class", "small").attr("x", W - 2).attr("y", 12).attr("text-anchor", "end").text(f1(p[k]) + "%");
         g.append("line").attr("x1", 8).attr("x2", W - 66).attr("y1", 30).attr("y2", 30).attr("stroke", GRID);
         g.selectAll("line.t").data(DATA.players).join("line").attr("x1", d => sx(d[k])).attr("x2", d => sx(d[k])).attr("y1", 24).attr("y2", 36).attr("stroke", "#8a939c").attr("opacity", 0.45);
         g.append("line").attr("x1", sx(d3.median(DATA.players, d => d[k]))).attr("x2", sx(d3.median(DATA.players, d => d[k]))).attr("y1", 21).attr("y2", 39).attr("stroke", INK).attr("stroke-width", 1.5);
+        if (k === "win") { const wr = winCI(p.win, p.m); g.append("line").attr("x1", sx(wr[0])).attr("x2", sx(wr[1])).attr("y1", 30).attr("y2", 30).attr("stroke", ACCENT).attr("stroke-width", 6).attr("stroke-linecap", "round").attr("opacity", 0.3); }
         g.append("circle").attr("cx", sx(p[k])).attr("cy", 30).attr("r", 6.5).attr("fill", ACCENT).attr("stroke", "#fff").attr("stroke-width", 1.5);
       });
-      root.append("p").attr("class", "tiny").text("Grey ticks are all 246 players. The black line is the typical player.");
-      const wr = winCI(p.win, p.m);
-      root.append("p").attr("class", "tiny").html(`Win rate ${f1(p.win)}% comes from ${f0(p.m)} matches, so its 95% range is ${f1(wr[0])}% to ${f1(wr[1])}%.`);
+      root.append("p").attr("class", "tiny").text("Grey ticks: all players · black line: typical player · pale purple bar: 95% range");
       root.append("h4").text("In their own matches");
-      [["Wins when they hit more aces than the opponent", p.wo, p.no, "#0f766e"], ["Wins when the opponent hits more aces", p.wd, p.nd, "#9a3412"]].forEach(([t, v, n, c]) => {
+      [["Wins when they out-ace the opponent", p.wo, p.no, ACCENT], ["Wins when the opponent out-aces them", p.wd, p.nd, ACCENT]].forEach(([t, v, n, c]) => {
         const row = root.append("div").attr("class", "bar-row");
         row.append("div").attr("class", "bar-text").html(`${t} <span class="tiny">(${f0(n)} matches${n < 20 ? ", small sample" : ""})</span>`);
         const track = row.append("div").attr("class", "track");
         track.append("div").attr("class", "fill").style("width", (v || 0) + "%").style("background", c);
         track.append("span").attr("class", "val").text(v == null ? "–" : f1(v) + "%");
       });
-      root.append("p").attr("class", "tiny").html(`They hit more aces than the opponent in ${f1(p.share)}% of matches (ties in aces left out).`);
+      root.append("p").attr("class", "tiny").text(`They out-ace the opponent in ${f1(p.share)}% of matches.`);
       root.append("h4").text("By court");
       const t = root.append("table").attr("class", "mini");
       t.append("tr").selectAll("th").data(["", "Matches", "Win", "Ace", "Return"]).join("th").text(d => d);
       ["Hard", "Clay", "Grass"].forEach(s => {
         const r = p.surf[s], tr = t.append("tr");
-        tr.append("td").html(`<span class="dot" style="background:${SURF_COLORS[s]}"></span>${s}`);
+        tr.append("td").text(s);
         [r ? f0(r.m) : "–", r ? f1(r.win) + "%" : "–", r ? f1(r.ace) + "%" : "–", r ? f1(r.ret) + "%" : "–"].forEach(v => tr.append("td").text(v));
       });
-      root.append("p").attr("class", "tiny").text("Courts with fewer than 30 matches are not shown.");
     }
     store.on((st, patch) => { if ("selected" in patch) render(); });
     render();
@@ -383,7 +380,7 @@
     function render() {
       const st = store.get(); root.selectAll("*").remove();
       root.append("h3").attr("class", "q").text("Who is in this group?");
-      if (!st.brush) { root.append("p").attr("class", "hint").text("Drag a box on the chart to select a group of players and compare them with everyone."); return; }
+      if (!st.brush) { root.append("p").attr("class", "hint").text("Drag a box on the chart to compare a group."); return; }
       const all = viewRows(st), b = st.brush, sel = all.filter(d => d.x >= b.x0 && d.x <= b.x1 && d.y >= b.y0 && d.y <= b.y1);
       if (!sel.length) { root.append("p").attr("class", "hint").text("No players in that box."); return; }
       root.append("p").html(`<b>${sel.length} player${sel.length > 1 ? "s" : ""}</b> selected out of ${all.length}.`);
@@ -397,12 +394,12 @@
         g.append("line").attr("x1", 10).attr("x2", W - 12).attr("y1", 34).attr("y2", 34).attr("stroke", GRID);
         g.selectAll("line.t").data(vals).join("line").attr("x1", sx).attr("x2", sx).attr("y1", 29).attr("y2", 39).attr("stroke", "#8a939c").attr("opacity", 0.35);
         g.append("line").attr("x1", sx(mAll)).attr("x2", sx(mSel)).attr("y1", 34).attr("y2", 34).attr("stroke", ACCENT).attr("stroke-width", 3);
-        g.append("circle").attr("cx", sx(mAll)).attr("cy", 34).attr("r", 6.5).attr("fill", "#fff").attr("stroke", INK).attr("stroke-width", 2);
+        g.append("line").attr("x1", sx(mAll)).attr("x2", sx(mAll)).attr("y1", 25).attr("y2", 43).attr("stroke", INK).attr("stroke-width", 2);
         g.append("circle").attr("cx", sx(mSel)).attr("cy", 34).attr("r", 6.5).attr("fill", ACCENT).attr("stroke", "#fff").attr("stroke-width", 1.5);
         g.append("text").attr("class", "tiny").attr("x", sx(mAll)).attr("y", 52).attr("text-anchor", "middle").text(f1(mAll) + "%");
         g.append("text").attr("class", "tiny").attr("x", sx(mSel)).attr("y", 52).attr("text-anchor", "middle").attr("fill", ACCENT).attr("font-weight", 700).text(f1(mSel) + "%");
       });
-      root.append("p").attr("class", "tiny").html("Hollow dot: everyone shown. Purple dot: this group.");
+      root.append("p").attr("class", "tiny").text("Grey ticks: all players · black line: everyone's average · purple: this group");
       const list = root.append("ul").attr("class", "plist");
       sel.sort((a, c) => c.y - a.y).slice(0, 6).forEach(d =>
         list.append("li").append("button").attr("class", "link").text(`${d.p.name} (${f1(d.y)}%)`).on("click", () => store.set({ selected: d.p.id })));
@@ -421,8 +418,8 @@
       if (rows.length < 12) { t.html("Too few players meet the minimum number of matches. Lower the minimum to see more."); return; }
       const r = pearson(rows.map(d => d.x), rows.map(d => d.y)), rc = rCI(r, rows.length), k = Math.min(5, Math.floor(rows.length / 4));
       const sorted = rows.slice().sort((a, b) => b.x - a.x), top = d3.mean(sorted.slice(0, k), d => d.y), bot = d3.mean(sorted.slice(-k), d => d.y);
-      t.html(`${MEASURES[st.measure].label} goes <b>${r < -0.2 ? "against" : strength(r)}</b> with winning (<i>r</i> = ${r.toFixed(2)}, 95% range ${rc[0].toFixed(2)} to ${rc[1].toFixed(2)}). ` +
-        `The ${k} players with the highest ${L} win <b class="score">${f1(top)}%</b> of their matches on average, and the ${k} with the lowest win <b class="score">${f1(bot)}%</b>.`);
+      t.html(`${MEASURES[st.measure].label} goes <b>${r < -0.2 ? "against" : strength(r)}</b> with winning (<i>r</i> = ${r.toFixed(2)}). ` +
+        `The ${k} players with the highest ${L} win <b class="score">${f1(top)}%</b> of their matches on average; the ${k} with the lowest, <b class="score">${f1(bot)}%</b>.`);
     }
     store.on((st, patch) => { if ("measure" in patch || "surface" in patch || "minMatches" in patch) render(); });
     render();
@@ -434,8 +431,7 @@
     root.append("span").attr("class", "ctl-label").text("Start here");
     const items = [["Do big servers win?", { measure: "ace", surface: "All", highlight: "servers", brush: null }],
                    ["Who wins without aces?", { measure: "ace", surface: "All", highlight: "winners", brush: null }],
-                   ["What does go with winning?", { measure: "serve", surface: "All", highlight: "none", brush: null }],
-                   ["Is grass different?", { measure: "ace", surface: "Grass", highlight: "none", brush: null }]];
+                   ["What goes with winning?", { measure: "serve", surface: "All", highlight: "none", brush: null }]];
     const btns = items.map(([text, patch]) => root.append("button").attr("type", "button").attr("class", "chip").text(text).on("click", () => { store.set(patch); sync(); }));
     const sync = () => { const st = store.get(); btns.forEach((b, i) => { const p = items[i][1]; b.classed("on", Object.keys(p).every(k => k === "brush" || st[k] === p[k])); }); };
     store.on(sync); sync();
@@ -467,7 +463,7 @@
     }
     if (opts.toggles !== false) {
       const row = root.append("div").attr("class", "ctl toggles");
-      [["color", "Color by best ranking"], ["trend", "Trend line"], ["labels", "Label notable players"], ["uncert", "Show win-rate uncertainty"]].forEach(([k, t]) => {
+      [["color", "Color by best ranking"], ["trend", "Trend line"], ["labels", "Label notable players"], ["uncert", "Show win-rate uncertainty"]].filter(([k]) => !opts.only || opts.only.includes(k)).forEach(([k, t]) => {
         const lab = row.append("label").attr("class", "chk");
         lab.append("input").attr("type", "checkbox").property("checked", store.get()[k]).on("change", function () { store.set({ [k]: this.checked }); });
         lab.append("span").text(t);
