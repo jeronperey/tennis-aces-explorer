@@ -1,9 +1,10 @@
-# Aces and winning: ATP 2015-2024 (DATA 3302, Assignment 4)
+# Aces and winning: ATP 2015-2024 (DATA 3302, Assignments 4 and 5)
 
 An interactive explorer built with D3 + SVG: **"Which players win by serving big, and which win without it?"**
 A scatterplot of 246 ATP players with a measure toggle (ace rate, serve points won, return points won), a court filter,
 brushing with a group summary, and a player profile.
 
+- `story/` - the Assignment 5 article, "Aces win points, not careers" (`story/index.html`).
 - `explorer/` - the page. Open `explorer/index.html` in a browser (no server needed).
 - `shared/` - chart components (`charts.js`), styles, and data (`data.js`, built by `scripts/build_data.py`).
 - `data/raw/` - Jeff Sackmann's ATP match files, 2015-2024. `data/processed/` - the tables the charts use.

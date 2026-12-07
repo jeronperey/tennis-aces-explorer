@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aces win points, not careers</title>
+  <link rel="stylesheet" href="../shared/style.css?v=5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Ccircle cx=%2712%27 cy=%2712%27 r=%2710.5%27 fill=%27%23d4e04f%27 stroke=%27%231f2328%27 stroke-width=%271.2%27/%3E%3Cpath d=%27M3.2 6.5C8 8 8 16 3.2 17.5M20.8 6.5C16 8 16 16 20.8 17.5%27 fill=%27none%27 stroke=%27white%27 stroke-width=%271.8%27/%3E%3C/svg%3E">
+</head>
+<body>
+  <article class="article">
+    <p class="kicker"><svg class="ball" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#d4e04f" stroke="#1f2328" stroke-width="1.2"/><path d="M3.2 6.5C8 8 8 16 3.2 17.5M20.8 6.5C16 8 16 16 20.8 17.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg> DATA 3302 · Assignment 5 · An explorable explanation</p>
+    <h1>Aces win points, not careers</h1>
+    <div class="title-rule" aria-hidden="true"></div>
+    <p class="deck">Out-hitting your opponent in aces goes with winning the match. So why don't the biggest ace hitters win the most?</p>
+    <p class="tiny">By Jeron Perey · Cal Poly, DATA 3302 · Data: ATP tour-level matches, 2015–2024</p>
+
+    <p class="lede">An <b>ace</b> is a serve the opponent never touches. Does hitting more of them win matches? It depends on whether you look at one match or a whole career.</p>
+
+    <h2><span class="step-num">1</span>In a single match, aces help</h2>
+    <p>In 23,723 matches, the player with more aces usually won, and more often the bigger their lead.</p>
+    <figure id="fig1">
+      <p class="fig-q">Does hitting more aces go with winning, and does the court change that?</p>
+      <div class="fig-controls" id="fig1-controls"></div>
+      <div id="fig1-chart"></div>
+    </figure>
+    <p>On every court, the gap between a 1–2 ace lead and a 10+ ace lead is 15 to 20 points.</p>
+
+    <h2><span class="step-num">2</span>So the players with the most aces should win the most</h2>
+    <p>Now zoom out from matches to people: one dot per player with at least 50 matches.</p>
+    <figure id="fig2" class="wide">
+      <p class="fig-q">Do the players with the most aces win the most?</p>
+      <div class="fig-controls" id="fig2-controls"></div>
+      <div id="fig2-chart"></div>
+      <figcaption><i>r</i> says how tightly the dots follow the line (0 = not at all, 1 = perfectly). Click a dot or a name to follow that player.</figcaption>
+    </figure>
+    <p>The biggest servers (<span class="pname" data-p="Ivo Karlovic" tabindex="0" role="button">Ivo Karlovic</span>, <span class="pname" data-p="John Isner" tabindex="0" role="button">John Isner</span>, <span class="pname" data-p="Reilly Opelka" tabindex="0" role="button">Reilly Opelka</span>) win 51–61% of their matches. <span class="pname" data-p="Novak Djokovic" tabindex="0" role="button">Novak Djokovic</span>, <span class="pname" data-p="Rafael Nadal" tabindex="0" role="button">Rafael Nadal</span> and <span class="pname" data-p="Carlos Alcaraz" tabindex="0" role="button">Carlos Alcaraz</span> hit few aces and win about 80–87%.</p>
+
+    <h2><span class="step-num">3</span>Where the points really come from</h2>
+    <p>Big servers win most points on their own serve, but pay for it on return.</p>
+    <figure id="fig3">
+      <p class="fig-q">Where do big servers win and lose their points?</p>
+      <div class="fig-controls" id="fig3-controls"></div>
+      <div id="fig3-chart"></div>
+    </figure>
+    <div class="callout" id="fig3-callout"></div>
+
+    <h2><span class="step-num">4</span>Now explore it yourself</h2>
+    <p>Switch the measure, pick a court, drag a box, or search for a player.</p>
+    <figure id="fig4" class="wide">
+      <p class="fig-q">What goes with winning, for which players, on which court?</p>
+      <div id="fig4-controls"></div>
+      <div class="grid"><div id="fig4-chart"></div><aside><div id="fig4-brush"></div><div id="fig4-profile"></div></aside></div>
+    </figure>
+
+    <h2>What to take away</h2>
+    <p>Aces win points. Careers are won on both sides of the net: top players win on serve <i>and</i> on return, and for the biggest servers a giant serve comes with a weaker return.</p>
+    <p class="tiny"><b>Limits.</b> Only players with 50+ matches (a survivor sample). Ace rate also depends on opponents and courts. Men's tour-level matches only.</p>
+
+    <h2>Sources</h2>
+    <ul class="sources">
+      <li>Sackmann, J. <i>Tennis Abstract: ATP match data</i>, 2015–2024 (CC BY-NC-SA 4.0), via <a href="https://github.com/Aneeshers/tennis-sackmann-archive">github.com/Aneeshers/tennis-sackmann-archive</a>, from <a href="https://github.com/JeffSackmann">github.com/JeffSackmann</a>. All numbers here were computed from those files.</li>
+      <li>Bostock, M., Ogievetsky, V., and Heer, J. D3: Data-Driven Documents. <a href="https://d3js.org">d3js.org</a>.</li>
+      <li>Victor, B. <a href="https://worrydream.com/LadderOfAbstraction/">Up and Down the Ladder of Abstraction</a>. Segel, E., and Heer, J. Narrative Visualization: Telling Stories with Data. <i>IEEE TVCG</i>, 16(6), 2010.</li>
+      <li>Code: <a href="https://github.com/jeronperey/tennis-aces-explorer">github.com/jeronperey/tennis-aces-explorer</a>. Open-ended version: the <a href="../explorer/">explorer</a>.</li>
+    </ul>
+  </article>
+  <div class="follow" id="follow" hidden><span>Following <b id="follow-name"></b></span><button type="button" id="follow-x" aria-label="Stop following this player">✕</button></div>
+  <script src="../lib/d3.min.js"></script>
+  <script src="../shared/data.js?v=5"></script>
+  <script src="../shared/charts.js?v=5"></script>
+  <script src="story.js?v=5"></script>
+</body>
+</html>
