@@ -124,10 +124,10 @@
         .on("mousemove", (e, d) => showTip(e, tipHtml(d)))
         .on("mouseleave", () => { store.set({ hover: null }); hideTip(); })
         .on("click", (e, d) => { e.stopPropagation(); store.set({ selected: store.get().selected === d.p.id ? null : d.p.id }); });
-      enter.merge(dots).transition().duration(dur).attr("cx", d => x(d.x)).attr("cy", d => y(d.y));
+      enter.merge(dots).transition("move").duration(dur).attr("cx", d => x(d.x)).attr("cy", d => y(d.y));   // named: restyle() runs its own transition and would cancel this one
       const eb = errG.selectAll("line.eb").data(yKey === "win" ? rows : [], d => d.p.id);
       eb.exit().remove();
-      eb.enter().append("line").attr("class", "eb").merge(eb).transition().duration(dur)
+      eb.enter().append("line").attr("class", "eb").merge(eb).transition("move").duration(dur)
         .attr("x1", d => x(d.x)).attr("x2", d => x(d.x)).attr("y1", d => y(winCI(d.y, d.n)[0])).attr("y2", d => y(winCI(d.y, d.n)[1]));
       capt.text(yKey === "win" && st.uncert ? "Thin bars: 95% range of each win rate" : "");
       legend.selectAll("*").remove();
@@ -166,7 +166,7 @@
     function restyle(dur) {
       const st = store.get(), grp = GROUPS[st.highlight], fade = st.selected != null && !st.brush && !grp;
       const dim = d => (grp && !grp.has(d.p.id)) || (st.brush && !inBrush(d, st.brush));
-      dotsG.selectAll("circle").transition().duration(dur || 0)
+      dotsG.selectAll("circle").transition("style").duration(dur || 0)
         .attr("r", d => d.p.id === st.selected ? 9 : d.p.id === st.hover ? 8 : 5.8)
         .attr("fill", d => d.p.id === st.selected ? ACCENT : st.color ? TIER_COLORS[d.p.tier] : "#6b7580")
         .attr("stroke", d => d.p.id === st.selected ? "#fff" : d.p.id === st.hover ? INK : "#4b5563")
@@ -247,7 +247,7 @@
     function update(surface) {
       const dur = first || REDUCE ? 0 : 500; first = false;
       const tr = sel => dur ? sel.transition().duration(dur) : sel;
-      const data = DATA.match[surface === "All" ? "all" : surface], color = surface === "All" ? "#6b7580" : SURF_COLORS[surface];
+      const data = DATA.match[surface === "All" ? "all" : surface], color = "#6b7580";   // one neutral color: court hues would clash with the ranking blues used elsewhere
       const g = rowsG.selectAll("g.row").data(data, d => d.bin).join(en => {
         const e = en.append("g").attr("class", "row");
         e.append("text").attr("class", "row-label");

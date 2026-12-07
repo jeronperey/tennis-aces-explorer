@@ -89,3 +89,8 @@ h2.chart-q { font-family:var(--serif); font-size:25px; }
 .profile, .brush-summary { box-shadow:0 1px 0 rgba(31,35,40,.06); }
 h3.q { font-family:var(--serif); font-size:18px; }
 .step-num { background:var(--ball); color:var(--fg); font-weight:700; }
+
+/* article: names in the text are linked to the charts; the "following" pill shows the shared selection */
+.pname { font-weight:700; border-bottom:2px solid var(--accent); cursor:pointer; padding:0 1px; } .pname:hover, .pname:focus-visible { background:var(--ball-soft); outline:none; }
+.follow { position:fixed; top:14px; right:16px; z-index:20; display:flex; align-items:center; gap:10px; background:#fff; border:2px solid var(--accent); border-radius:999px; padding:5px 8px 5px 14px; font-size:14px; box-shadow:0 2px 8px rgba(31,35,40,.15); }
+.follow[hidden] { display:none; } .follow button { font:inherit; border:0; background:var(--accent); color:#fff; width:26px; height:26px; border-radius:50%; cursor:pointer; }
