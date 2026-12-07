@@ -187,18 +187,26 @@
       if (st.labels && !opts.annotate) NOTABLE.forEach(n => names.add(n));
       if (grp) grp.forEach(id => names.add(byId.get(id).name));
       [st.selected, st.hover].forEach(id => { if (id != null && byId.has(id)) names.add(byId.get(id).name); });
-      const placed = [], out = [];
-      const priority = d => (d.p.id === st.selected ? 0 : d.p.id === st.hover ? 1 : 2);
+      // corner notes count as taken space, so a name never sits on top of one
+      const placed = notes.selectAll("text").nodes().map(n => { const b = n.getBBox(); return [b.x, b.y, b.width, b.height]; }), out = [];
+      const base = new Set(names); if (st.hover != null && byId.has(st.hover) && !(grp && grp.has(st.hover)) && !NOTABLE.includes(byId.get(st.hover).name)) base.delete(byId.get(st.hover).name);
+      const priority = d => (d.p.id === st.selected ? 0 : base.has(d.p.name) ? 1 : 2);   // hovering never pushes the other names around
+      const cands = [[10, 4, "start"], [-10, 4, "end"], [0, -13, "middle"], [0, 23, "middle"], [9, -10, "start"], [-9, -10, "end"], [9, 19, "start"], [-9, 19, "end"],
+        [0, -30, "middle"], [0, 40, "middle"], [18, -26, "start"], [-18, -26, "end"], [18, 36, "start"], [-18, 36, "end"], [0, -47, "middle"], [0, 57, "middle"]];
       rows.filter(d => names.has(d.p.name)).sort((a, b) => priority(a) - priority(b)).forEach(d => {
         // the selected player gets a call-out with their numbers (the takeaway lives in the chart, not only in the side panel)
-        const text = d.p.id === st.selected ? `${lastName(d.p.name)}: ${f1(d.x)}% · wins ${f1(d.y)}%` : lastName(d.p.name);
-        const w = text.length * 7.2 + 6, h = 15, px = x(d.x), py = y(d.y);
-        const cands = [[10, 4, "start"], [-10, 4, "end"], [0, -13, "middle"], [0, 23, "middle"]];
+        const sel = d.p.id === st.selected, text = sel ? `${lastName(d.p.name)}: ${f1(d.x)}% · wins ${f1(d.y)}%` : lastName(d.p.name);
+        const w = text.length * (sel ? 8 : 7.4) + 6, h = 15, px = x(d.x), py = y(d.y);
+        let best = null;
         for (const [dx, dy, anchor] of cands) {
           const bx = anchor === "start" ? px + dx : anchor === "end" ? px + dx - w : px - w / 2, by = py + dy - 12;
-          const ok = bx > m.l && bx + w < W - m.r + 6 && by > m.t - 8 && by + h < H - m.b + 6 && !placed.some(r => bx < r[0] + r[2] && bx + w > r[0] && by < r[1] + r[3] && by + h > r[1]);
-          if (ok || (anchor === "middle" && dy === 23)) { placed.push([bx, by, w, h]); out.push({ d, text, x: px + dx, y: py + dy, anchor }); break; }
+          const outside = bx < m.l || bx + w > W - m.r + 40 || by < m.t - 8 || by + h > H - m.b + 4;
+          const overlap = placed.reduce((sum, r) => sum + Math.max(0, Math.min(bx + w, r[0] + r[2]) - Math.max(bx, r[0])) * Math.max(0, Math.min(by + h, r[1] + r[3]) - Math.max(by, r[1])), 0);
+          const cost = overlap + (outside ? 1e6 : 0);
+          if (!best || cost < best.cost) best = { cost, box: [bx, by, w, h], x: px + dx, y: py + dy, anchor };
+          if (cost === 0) break;
         }
+        placed.push(best.box); out.push({ d, text, x: best.x, y: best.y, anchor: best.anchor });
       });
       labG.selectAll("text").data(out, o => o.d.p.id).join("text").attr("class", "dot-label")
         .attr("x", o => o.x).attr("y", o => o.y).attr("text-anchor", o => o.anchor)
@@ -396,8 +404,11 @@
         g.append("line").attr("x1", sx(mAll)).attr("x2", sx(mSel)).attr("y1", 34).attr("y2", 34).attr("stroke", ACCENT).attr("stroke-width", 3);
         g.append("line").attr("x1", sx(mAll)).attr("x2", sx(mAll)).attr("y1", 25).attr("y2", 43).attr("stroke", INK).attr("stroke-width", 2);
         g.append("circle").attr("cx", sx(mSel)).attr("cy", 34).attr("r", 6.5).attr("fill", ACCENT).attr("stroke", "#fff").attr("stroke-width", 1.5);
-        g.append("text").attr("class", "tiny").attr("x", sx(mAll)).attr("y", 52).attr("text-anchor", "middle").text(f1(mAll) + "%");
-        g.append("text").attr("class", "tiny").attr("x", sx(mSel)).attr("y", 52).attr("text-anchor", "middle").attr("fill", ACCENT).attr("font-weight", 700).text(f1(mSel) + "%");
+        const xa = sx(mAll), xs = sx(mSel), close = Math.abs(xa - xs) < 56, mid = Math.max(52, Math.min(W - 52, (xa + xs) / 2));
+        const place = isLeft => close ? [mid + (isLeft ? -4 : 4), isLeft ? "end" : "start"] : null;
+        const pa = place(xa <= xs) || [xa, "middle"], ps = place(xa > xs) || [xs, "middle"];
+        g.append("text").attr("class", "tiny").attr("x", pa[0]).attr("y", 52).attr("text-anchor", pa[1]).text(f1(mAll) + "%");
+        g.append("text").attr("class", "tiny").attr("x", ps[0]).attr("y", 52).attr("text-anchor", ps[1]).attr("fill", ACCENT).attr("font-weight", 700).text(f1(mSel) + "%");
       });
       root.append("p").attr("class", "tiny").text("Grey ticks: all players · black line: everyone's average · purple: this group");
       const list = root.append("ul").attr("class", "plist");
@@ -432,8 +443,11 @@
     const items = [["Do big servers win?", { measure: "ace", surface: "All", highlight: "servers", brush: null }],
                    ["Who wins without aces?", { measure: "ace", surface: "All", highlight: "winners", brush: null }],
                    ["What goes with winning?", { measure: "serve", surface: "All", highlight: "none", brush: null }]];
-    const btns = items.map(([text, patch]) => root.append("button").attr("type", "button").attr("class", "chip").text(text).on("click", () => { store.set(patch); sync(); }));
-    const sync = () => { const st = store.get(); btns.forEach((b, i) => { const p = items[i][1]; b.classed("on", Object.keys(p).every(k => k === "brush" || st[k] === p[k])); }); };
+    // a button is "on" while its highlight is showing (or, for the third, while its view is showing); clicking it again turns it off
+    const isOn = p => { const st = store.get(); return p.highlight !== "none" ? st.highlight === p.highlight : st.highlight === "none" && st.measure === p.measure && st.surface === p.surface; };
+    const btns = items.map(([text, patch]) => root.append("button").attr("type", "button").attr("class", "chip").text(text)
+      .on("click", () => store.set(isOn(patch) ? (patch.highlight !== "none" ? { highlight: "none" } : { measure: "ace" }) : { ...patch })));
+    const sync = () => btns.forEach((b, i) => b.classed("on", isOn(items[i][1])).attr("aria-pressed", isOn(items[i][1])));
     store.on(sync); sync();
   }
 
@@ -477,6 +491,7 @@
         root.selectAll("input[type=checkbox]").property("checked", true); syncs.forEach(f => f());
       });
     }
+    store.on((st, patch) => { if ("measure" in patch || "surface" in patch) syncs.forEach(f => f()); });   // buttons follow changes made elsewhere
     return { sync: () => syncs.forEach(f => f()) };
   }
 
