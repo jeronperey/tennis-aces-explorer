@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which players win by serving big? ATP 2015–2024</title>
+  <link rel="stylesheet" href="../shared/style.css?v=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Ccircle cx=%2712%27 cy=%2712%27 r=%2710.5%27 fill=%27%23d4e04f%27 stroke=%27%231f2328%27 stroke-width=%271.2%27/%3E%3Cpath d=%27M3.2 6.5C8 8 8 16 3.2 17.5M20.8 6.5C16 8 16 16 20.8 17.5%27 fill=%27none%27 stroke=%27white%27 stroke-width=%271.8%27/%3E%3C/svg%3E">
+<style>
+#match-more > summary { display:inline-block; cursor:pointer; margin:18px 0 0; padding:7px 16px; border:1px solid #c9ced4; border-radius:999px; background:#fff; font-weight:600; font-size:14px; }
+#match-more > summary::before { content:"+ "; } #match-more[open] > summary::before { content:"\2212  "; }
+</style>
+</head>
+<body>
+  <main class="page">
+    <p class="kicker"><svg class="ball" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#d4e04f" stroke="#1f2328" stroke-width="1.2"/><path d="M3.2 6.5C8 8 8 16 3.2 17.5M20.8 6.5C16 8 16 16 20.8 17.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg> DATA 3302 · Final project · Revised explorer</p>
+    <h1>Which players win by serving big, and which win without it?</h1>
+    <div class="title-rule" aria-hidden="true"></div>
+    <p class="deck">ATP men, 2015–2024: one dot per player. Pick a court, click a dot, or drag a box around a group.</p>
+    <div id="presets"></div>
+    <div id="controls"></div>
+    <details id="match-more">
+      <summary>What about a single match?</summary>
+      <section aria-labelledby="match-q">
+        <h2 class="chart-q" id="match-q"></h2>
+        <p class="insight" id="match-insight" aria-live="polite"></p>
+        <div id="match-chart" style="max-width:760px"></div>
+      </section>
+    </details>
+    <h2 class="chart-q" id="chart-q"></h2>
+    <p class="insight" id="insight" aria-live="polite"></p>
+    <div class="grid">
+      <div id="chart"></div>
+      <aside>
+        <div id="brush"></div>
+        <div id="profile"></div>
+      </aside>
+    </div>
+    <details class="notes">
+      <summary>About the data and the measures</summary>
+      <p><b>Measures.</b> Ace rate is aces as a share of a player's service points. Serve points won and return points won are the shares of points won on their own serve and on the opponent's serve. Win rate is the share of matches won. Tick <i>Trend line</i> to draw a straight-line trend; <i>r</i> shows how closely the two measures move together (1 = perfectly, 0 = not at all).</p>
+      <p><b>Match chart.</b> Each match counts once; matches where both players hit the same number of aces are left out. It shows that aces and winning go together, not that aces cause the win.</p>
+      <p><b>95% ranges.</b> Select a player or drag a box to see how sure we can be about each number. A player's range comes from how many matches they played and how much they varied from match to match. A group's range is for its average, and comes from how much its players differ. Both are approximate.</p>
+      <p><b>Who is shown.</b> Players with at least 50 matches (30 on a given court), 2015–2024, men's tour-level matches only; use the minimum-matches slider to raise the bar. Unfinished matches and matches on other surfaces are left out.</p>
+      <p><b>Data and code.</b> Jeff Sackmann, <i>Tennis Abstract</i> ATP match data, 2015–2024 (CC BY-NC-SA 4.0), via <a href="https://github.com/Aneeshers/tennis-sackmann-archive">github.com/Aneeshers/tennis-sackmann-archive</a>. Built with <a href="https://d3js.org">D3</a>. Source code: <a href="https://github.com/jeronperey/tennis-aces-explorer">github.com/jeronperey/tennis-aces-explorer</a>.</p>
+    </details>
+    <p class="tiny">Source code: <a href="https://github.com/jeronperey/tennis-aces-explorer">github.com/jeronperey/tennis-aces-explorer</a> · Data: Jeff Sackmann, Tennis Abstract (CC BY-NC-SA 4.0)</p>
+  </main>
+  <script src="../lib/d3.min.js"></script>
+  <script src="../shared/data.js?v=1"></script>
+  <script src="ranges.js?v=1"></script>
+  <script src="charts.js?v=2"></script>
+  <script src="final.js?v=2"></script>
+</body>
+</html>
