@@ -300,7 +300,7 @@
       svg.attr("viewBox", [0, 0, W, H]); svg.selectAll("*").remove();
       svg.append("g").attr("transform", `translate(0,${H - m.b + 6})`).attr("class", "axis").call(d3.axisBottom(x).ticks(6).tickFormat(d => d + "%"));
       svg.append("text").attr("class", "axis-title").attr("x", (m.l + W - m.r) / 2).attr("y", H - 12).attr("text-anchor", "middle").text("Share of points won (%)");
-      [["serve", "Points won on their own serve", 0], ["ret", "Points won when returning", 250]].forEach(([k, t, dx]) => {
+      [["ret", "Points won when returning", 25], ["serve", "Points won on their own serve", 310]].forEach(([k, t, dx]) => {
         svg.append("circle").attr("cx", m.l + dx).attr("cy", 18).attr("r", 6).attr("fill", COL[k]);
         svg.append("text").attr("class", "small bold").attr("x", m.l + dx + 12).attr("y", 22).text(t);
       });
