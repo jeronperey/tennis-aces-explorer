@@ -75,19 +75,18 @@
     opts = opts || {};
     const W = opts.width || 760, H = opts.height || 520, m = { l: 70, r: 92, t: 50, b: 80 };
     const yKey = opts.y || "win";
-    // zoom into a box: drag a box, press the button, and dots that sit on top of each other pull apart
+    // zoom like a map: pinch (or Ctrl + scroll) toward the pointer, two fingers to move around, buttons for a mouse
     const zoomBar = d3.select(host).append("div").attr("class", "zoom-bar");
-    const zoomIn = zoomBar.append("button").attr("type", "button").attr("class", "chip").text("Zoom in to the box").on("click", () => {
-      const b = store.get().brush, wide = (lo, hi, min) => hi - lo >= min ? [lo, hi] : [(lo + hi - min) / 2, (lo + hi + min) / 2];   // never zoom in further than this
-      const [x0, x1] = wide(b.x0, b.x1, 1), [y0, y1] = wide(b.y0, b.y1, 3);
-      store.set({ zoom: { x0, x1, y0, y1 }, brush: null });
-    });
-    const zoomOut = zoomBar.append("button").attr("type", "button").attr("class", "chip").text("Reset zoom").on("click", () => store.set({ zoom: null }));
+    const zoomButton = (label, name, fn) => zoomBar.append("button").attr("type", "button").attr("class", "chip").attr("aria-label", name).text(label).on("click", fn);
+    const middle = () => [(m.l + W - m.r) / 2, (m.t + H - m.b) / 2];
+    zoomButton("+", "Zoom in", () => zoomAt(1.6, ...middle()));
+    const zoomLess = zoomButton("−", "Zoom out", () => zoomAt(1 / 1.6, ...middle()));
+    const zoomOut = zoomButton("Reset zoom", "Reset zoom", () => store.set({ zoom: null }));
     const zoomHint = zoomBar.append("span").attr("class", "tiny");
     function zoomButtons() {
-      const st = store.get();
-      zoomIn.style("display", st.brush ? null : "none"); zoomOut.style("display", st.zoom ? null : "none");
-      zoomHint.style("display", st.brush ? "none" : null).text(st.zoom ? "Zoomed in" : "Dots stacked? Drag a box around them, then zoom in.");
+      const on = !!store.get().zoom;
+      zoomOut.style("display", on ? null : "none"); zoomLess.property("disabled", !on);
+      zoomHint.text(on ? "Swipe with two fingers to move around." : "Dots stacked? Pinch (or Ctrl + scroll) to zoom.");
     }
     const svg = d3.select(host).append("svg").attr("class", "chart").attr("viewBox", [0, 0, W, H])
       .attr("role", "img").attr("aria-label", "Scatterplot: one dot per ATP player, 2015 to 2024");
@@ -100,6 +99,7 @@
     const brushG = svg.append("g").attr("class", "brush");
     const clip = "clip-" + Math.random().toString(36).slice(2);   // keeps zoomed-out dots from drawing past the axes
     svg.append("clipPath").attr("id", clip).append("rect").attr("x", m.l - 7).attr("y", m.t - 7).attr("width", W - m.l - m.r + 14).attr("height", H - m.t - m.b + 14);
+    brushG.attr("clip-path", `url(#${clip})`);
     const dotsG = svg.append("g").attr("clip-path", `url(#${clip})`), trendG = svg.append("g").attr("pointer-events", "none").attr("clip-path", `url(#${clip})`), labG = svg.append("g").attr("pointer-events", "none");
     const legend = svg.append("g").attr("transform", `translate(${m.l},22)`);
     const readout = svg.append("text").attr("class", "readout").attr("x", W - m.r).attr("y", 22).attr("text-anchor", "end");
@@ -114,6 +114,39 @@
     });
     brushG.call(brush);
     if (opts.brush === false) brushG.style("display", "none");
+    let full = null, settle = null;   // the whole view's axis ranges; the timer that saves the zoom once the gesture stops
+    function showZoom(z) {
+      store.get().zoom = z; hideTip(); render(false);
+      clearTimeout(settle); settle = setTimeout(() => store.set({ zoom: store.get().zoom }), 200);   // one update for the URL, not one per scroll tick
+    }
+    // keep a range of the wanted width inside the full range
+    const fit = (lo, span, [a, b]) => { const start = Math.max(a, Math.min(lo, b - span)); return [start, start + span]; };
+    function zoomAt(k, px, py) {
+      if (!full) return;
+      const [x0, x1] = x.domain(), [y0, y1] = y.domain();
+      if (k > 1) k = Math.max(1, Math.min(k, (x1 - x0) / 1, (y1 - y0) / 3));   // never closer than this
+      const sx = (x1 - x0) / k, sy = (y1 - y0) / k;
+      if (sx >= (full.x[1] - full.x[0]) * 0.995 || sy >= (full.y[1] - full.y[0]) * 0.995) { if (store.get().zoom) store.set({ zoom: null }); return; }
+      const cx = x.invert(Math.max(m.l, Math.min(W - m.r, px))), cy = y.invert(Math.max(m.t, Math.min(H - m.b, py)));
+      const [a0, a1] = fit(cx - (cx - x0) / k, sx, full.x), [b0, b1] = fit(cy - (cy - y0) / k, sy, full.y);
+      showZoom({ x0: a0, x1: a1, y0: b0, y1: b1 });
+    }
+    const unit = () => W / svg.node().getBoundingClientRect().width;   // screen pixels to chart units
+    svg.node().addEventListener("wheel", e => {
+      if (e.ctrlKey || e.metaKey) {          // a trackpad pinch arrives as Ctrl + scroll
+        e.preventDefault();
+        zoomAt(Math.exp(-Math.max(-50, Math.min(50, e.deltaY)) * 0.012), ...d3.pointer(e, svg.node()));
+      } else if (store.get().zoom) {         // zoomed in: two fingers move the view. Zoomed out: the page scrolls as usual
+        e.preventDefault();
+        const [x0, x1] = x.domain(), [y0, y1] = y.domain(), step = e.deltaMode === 1 ? 16 : 1;
+        const dx = e.deltaX * step * unit() / (W - m.l - m.r) * (x1 - x0), dy = -e.deltaY * step * unit() / (H - m.t - m.b) * (y1 - y0);
+        const [a0, a1] = fit(x0 + dx, x1 - x0, full.x), [b0, b1] = fit(y0 + dy, y1 - y0, full.y);
+        showZoom({ x0: a0, x1: a1, y0: b0, y1: b1 });
+      }
+    }, { passive: false });
+    let pinch = 1;                           // Safari reports pinches as gesture events instead
+    svg.node().addEventListener("gesturestart", e => { e.preventDefault(); pinch = 1; });
+    svg.node().addEventListener("gesturechange", e => { e.preventDefault(); zoomAt(e.scale / pinch, ...d3.pointer(e, svg.node())); pinch = e.scale; });
     const inBrush = (d, b) => d.x >= b.x0 && d.x <= b.x1 && d.y >= b.y0 && d.y <= b.y1;
 
     function render(animate) {
@@ -124,6 +157,7 @@
         x.domain([Math.floor(d3.min(xs) - 1), Math.ceil(d3.max(xs) + 1)]).nice();
         y.domain([Math.floor(d3.min(ys) / 5 - 0.2) * 5, Math.ceil(d3.max(ys) / 5 + 0.2) * 5]);
       }
+      full = { x: x.domain().slice(), y: y.domain().slice() };
       if (st.zoom) { x.domain([st.zoom.x0, st.zoom.x1]); y.domain([st.zoom.y0, st.zoom.y1]); }
       zoomButtons();
       if (st.brush) brushG.call(brush.move, [[x(st.brush.x0), y(st.brush.y1)], [x(st.brush.x1), y(st.brush.y0)]]);
