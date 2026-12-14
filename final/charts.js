@@ -346,20 +346,52 @@
   }
 
   // one way of drawing "value and its 95% range", used by both side panels
-  function rangeMark(g, sx, r, value, cy) {
+  function rangeMark(g, sx, r, value, cy, color = ACCENT) {
     if (r) {
-      g.append("line").attr("class", "range").attr("x1", sx(r[0])).attr("x2", sx(r[1])).attr("y1", cy).attr("y2", cy).attr("stroke", ACCENT).attr("stroke-width", 4);
-      r.forEach(e => g.append("line").attr("x1", sx(e)).attr("x2", sx(e)).attr("y1", cy - 7).attr("y2", cy + 7).attr("stroke", ACCENT).attr("stroke-width", 2));
+      g.append("line").attr("class", "range").attr("x1", sx(r[0])).attr("x2", sx(r[1])).attr("y1", cy).attr("y2", cy).attr("stroke", color).attr("stroke-width", 4);
+      r.forEach(e => g.append("line").attr("x1", sx(e)).attr("x2", sx(e)).attr("y1", cy - 7).attr("y2", cy + 7).attr("stroke", color).attr("stroke-width", 2));
     }
-    g.append("circle").attr("cx", sx(value)).attr("cy", cy).attr("r", 5).attr("fill", ACCENT).attr("stroke", "#fff").attr("stroke-width", 1.5);
+    g.append("circle").attr("cx", sx(value)).attr("cy", cy).attr("r", 5).attr("fill", color).attr("stroke", "#fff").attr("stroke-width", 1.5);
   }
 
   // ======================================================================== player profile (detail on demand)
   function Profile(host, store) {
     const root = d3.select(host).classed("profile", true);
     const KEYS = [["ace", "Ace rate"], ["serve", "Serve points won"], ["ret", "Return points won"], ["win", "Match win rate"]];
+    // two players (Shift-click): the same strips, one mark each, so every number sits next to the other player's
+    function renderTwo(ps, court) {
+      const who = [[ps[0], ACCENT, "Purple"], [ps[1], "#c2410c", "Orange"]];
+      root.append("h3").selectAll("span").data(who).join("span").style("color", d => d[1]).style("display", "block").text(d => d[0].name);
+      root.append("p").attr("class", "tiny").text(court === "All" ? "All courts" : court + " courts");
+      root.append("button").attr("type", "button").attr("class", "chip").text("Stop comparing").on("click", () => store.set({ compare: null }));
+      const W = 330, sh = 86, svg = root.append("svg").attr("class", "chart").attr("viewBox", [0, 0, W, sh * 4 + 4]);
+      KEYS.forEach(([k, label], i) => {
+        const all = DATA.players.map(d => val(d, k, court)).filter(v => v != null);
+        const two = who.map(([p, color]) => { const v = val(p, k, court); return { p, color, v, r: v == null ? null : rangeFor(p, k, court) }; });
+        const sx = d3.scaleLinear(d3.extent(all.concat(...two.map(t => t.r || []))), [8, W - 8]), g = svg.append("g").attr("transform", `translate(0,${i * sh + 4})`);
+        g.append("text").attr("class", "small bold").attr("x", 8).attr("y", 12).text(label);
+        g.selectAll("line.t").data(all).join("line").attr("class", "t").attr("x1", sx).attr("x2", sx).attr("y1", 20).attr("y2", 46).attr("stroke", "#8a939c").attr("opacity", 0.3);
+        g.append("line").attr("x1", sx(d3.median(all))).attr("x2", sx(d3.median(all))).attr("y1", 17).attr("y2", 49).attr("stroke", INK).attr("stroke-width", 1.5);
+        two.forEach((t, j) => {
+          if (t.v != null) rangeMark(g, sx, t.r, t.v, 25 + j * 16, t.color);
+          g.append("text").attr("class", "small").attr("x", 8).attr("y", 62 + j * 16).style("fill", t.color)
+            .text(t.v == null ? `${t.p.name}: too few matches` : `${f1(t.v)}%, likely ${f1(t.r[0])}–${f1(t.r[1])}%`);
+        });
+      });
+      root.append("p").attr("class", "tiny").text("Grey ticks: all players · black line: typical player · colored dot and bar: each player and their 95% range");
+      root.append("h4").text("In their own matches (all courts)");
+      const t = root.append("table").attr("class", "mini");
+      t.append("tr").selectAll("th").data(who).join("th").style("color", d => d[1]).text(d => d[0].name);
+      t.select("tr").insert("th", "th");
+      [["Wins when out-acing", "wo", "no"], ["Wins when out-aced", "wd", "nd"]].forEach(([label, v, n]) => {
+        const tr = t.append("tr");
+        tr.append("td").text(label);
+        who.forEach(([p]) => tr.append("td").text(p[v] == null ? "–" : `${f1(p[v])}% of ${f0(p[n])}`));
+      });
+    }
     function render() {
       const st = store.get(), id = st.selected, court = st.surface; root.selectAll("*").remove();
+      if (id != null && typeof st.compare === "number" && st.compare !== id && byId.has(st.compare)) { renderTwo([byId.get(id), byId.get(st.compare)], court); return; }
       if (id == null) {
         root.append("h3").attr("class", "q").text("Who is this player?");
         root.append("p").attr("class", "hint").text("Click a dot to see that player.");
@@ -405,7 +437,7 @@
         [r ? f0(r.m) : "–", r ? f1(r.win) + "%" : "–", r ? f1(r.ace) + "%" : "–", r ? f1(r.ret) + "%" : "–"].forEach(v => tr.append("td").text(v));
       });
     }
-    store.on((st, patch) => { if ("selected" in patch || "surface" in patch) render(); });
+    store.on((st, patch) => { if ("selected" in patch || "surface" in patch || "compare" in patch) render(); });
     render();
   }
 

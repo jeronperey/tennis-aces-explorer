@@ -42,7 +42,7 @@
 
   function ServeMap(host, store, scatter) {
     const root = d3.select(host);
-    root.append("p").attr("class", "step").text("Step 3 · How do they serve?");
+    root.append("p").attr("class", "step").text("Step 2 · Their serve placement");
     root.append("h2").attr("class", "chart-q").text("How do they serve? Do players who win without aces aim differently?");
     const take = root.append("p").attr("class", "insight").attr("aria-live", "polite");
     const bar = root.append("div").attr("class", "serve-controls");
