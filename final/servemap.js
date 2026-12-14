@@ -57,6 +57,7 @@
       .on("click", () => {
         if (store.get().measure !== "ace") store.set({ measure: "ace" });
         const b = { x0: 1, x1: 6, y0: 55, y1: 89 };                  // ace rate under 6% and wins over 55%
+        if (store.get().zoom) store.set({ zoom: null });
         scatter.box(b);
         store.set({ brush: b, selected: null, compare: "big", serveMode: "in" });
       });

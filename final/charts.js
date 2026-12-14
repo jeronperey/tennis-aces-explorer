@@ -75,6 +75,20 @@
     opts = opts || {};
     const W = opts.width || 760, H = opts.height || 520, m = { l: 70, r: 92, t: 50, b: 80 };
     const yKey = opts.y || "win";
+    // zoom into a box: drag a box, press the button, and dots that sit on top of each other pull apart
+    const zoomBar = d3.select(host).append("div").attr("class", "zoom-bar");
+    const zoomIn = zoomBar.append("button").attr("type", "button").attr("class", "chip").text("Zoom in to the box").on("click", () => {
+      const b = store.get().brush, wide = (lo, hi, min) => hi - lo >= min ? [lo, hi] : [(lo + hi - min) / 2, (lo + hi + min) / 2];   // never zoom in further than this
+      const [x0, x1] = wide(b.x0, b.x1, 1), [y0, y1] = wide(b.y0, b.y1, 3);
+      store.set({ zoom: { x0, x1, y0, y1 }, brush: null });
+    });
+    const zoomOut = zoomBar.append("button").attr("type", "button").attr("class", "chip").text("Reset zoom").on("click", () => store.set({ zoom: null }));
+    const zoomHint = zoomBar.append("span").attr("class", "tiny");
+    function zoomButtons() {
+      const st = store.get();
+      zoomIn.style("display", st.brush ? null : "none"); zoomOut.style("display", st.zoom ? null : "none");
+      zoomHint.style("display", st.brush ? "none" : null).text(st.zoom ? "Zoomed in" : "Dots stacked? Drag a box around them, then zoom in.");
+    }
     const svg = d3.select(host).append("svg").attr("class", "chart").attr("viewBox", [0, 0, W, H])
       .attr("role", "img").attr("aria-label", "Scatterplot: one dot per ATP player, 2015 to 2024");
     const x = d3.scaleLinear().range([m.l, W - m.r]), y = d3.scaleLinear().range([H - m.b, m.t]);
@@ -84,7 +98,9 @@
     svg.append("text").attr("class", "axis-title").attr("transform", `translate(16,${(m.t + H - m.b) / 2}) rotate(-90)`).attr("text-anchor", "middle").text(MEASURES[yKey].axis);
     const ref = svg.append("g"), notes = svg.append("g").attr("pointer-events", "none");
     const brushG = svg.append("g").attr("class", "brush");
-    const dotsG = svg.append("g"), trendG = svg.append("g").attr("pointer-events", "none"), labG = svg.append("g").attr("pointer-events", "none");
+    const clip = "clip-" + Math.random().toString(36).slice(2);   // keeps zoomed-out dots from drawing past the axes
+    svg.append("clipPath").attr("id", clip).append("rect").attr("x", m.l - 7).attr("y", m.t - 7).attr("width", W - m.l - m.r + 14).attr("height", H - m.t - m.b + 14);
+    const dotsG = svg.append("g").attr("clip-path", `url(#${clip})`), trendG = svg.append("g").attr("pointer-events", "none").attr("clip-path", `url(#${clip})`), labG = svg.append("g").attr("pointer-events", "none");
     const legend = svg.append("g").attr("transform", `translate(${m.l},22)`);
     const readout = svg.append("text").attr("class", "readout").attr("x", W - m.r).attr("y", 22).attr("text-anchor", "end");
     const readout2 = svg.append("text").attr("class", "small").attr("x", W - m.r).attr("y", 40).attr("text-anchor", "end");
@@ -108,6 +124,9 @@
         x.domain([Math.floor(d3.min(xs) - 1), Math.ceil(d3.max(xs) + 1)]).nice();
         y.domain([Math.floor(d3.min(ys) / 5 - 0.2) * 5, Math.ceil(d3.max(ys) / 5 + 0.2) * 5]);
       }
+      if (st.zoom) { x.domain([st.zoom.x0, st.zoom.x1]); y.domain([st.zoom.y0, st.zoom.y1]); }
+      zoomButtons();
+      if (st.brush) brushG.call(brush.move, [[x(st.brush.x0), y(st.brush.y1)], [x(st.brush.x1), y(st.brush.y0)]]);
       gx.transition().duration(dur).call(d3.axisBottom(x).ticks(7).tickFormat(d => d + "%"));
       gy.transition().duration(dur).call(d3.axisLeft(y).ticks(6).tickFormat(d => d + "%"));
       gGrid.selectAll("line").data(y.ticks(6)).join("line").attr("class", "gridline").attr("x1", m.l).attr("x2", W - m.r)
@@ -121,7 +140,7 @@
       }
       // corner notes: the two "surprising" corners, named in plain words (annotation, not a paragraph)
       notes.selectAll("*").remove();
-      if (opts.cornerNotes && st.labels && yKey === "win") {
+      if (opts.cornerNotes && st.labels && yKey === "win" && !st.zoom) {
         const L = MEASURES[st.measure].label.toLowerCase();
         notes.append("text").attr("class", "corner-note").attr("x", m.l + 10).attr("y", m.t + 18).text(`Low ${L}, wins a lot`);
         notes.append("text").attr("class", "corner-note").attr("x", W - m.r - 10).attr("y", H - m.b - 10).attr("text-anchor", "end").text(`High ${L}, wins less`);
@@ -193,6 +212,8 @@
       drawLabels();
     }
 
+    const inView = d => { const [a, b] = x.domain(), [c, e] = y.domain(); return d.x >= a && d.x <= b && d.y >= c && d.y <= e; };
+
     function drawLabels() {
       const st = store.get(), grp = GROUPS[st.highlight];
       const names = new Set();
@@ -206,7 +227,7 @@
       const priority = d => (d.p.id === st.selected || d.p.id === st.compare ? 0 : base.has(d.p.name) ? 1 : 2);   // hovering never pushes the other names around
       const cands = [[10, 4, "start"], [-10, 4, "end"], [0, -13, "middle"], [0, 23, "middle"], [9, -10, "start"], [-9, -10, "end"], [9, 19, "start"], [-9, 19, "end"],
         [0, -30, "middle"], [0, 40, "middle"], [18, -26, "start"], [-18, -26, "end"], [18, 36, "start"], [-18, 36, "end"], [0, -47, "middle"], [0, 57, "middle"]];
-      rows.filter(d => names.has(d.p.name)).sort((a, b) => priority(a) - priority(b)).forEach(d => {
+      rows.filter(d => names.has(d.p.name) && inView(d)).sort((a, b) => priority(a) - priority(b)).forEach(d => {
         // the selected player gets a call-out with their numbers (the takeaway lives in the chart, not only in the side panel)
         const sel = d.p.id === st.selected || d.p.id === st.compare, text = sel ? `${lastName(d.p.name)}: ${f1(d.x)}% · wins ${f1(d.y)}%` : lastName(d.p.name);
         const w = text.length * (sel ? 8 : 7.4) + 6, h = 15, px = x(d.x), py = y(d.y);
@@ -230,11 +251,19 @@
     store.on((st, patch) => {
       if ("measure" in patch || "surface" in patch || "minMatches" in patch) {
         if (st.brush) { st.brush = null; brushG.call(brush.move, null); }
+        st.zoom = null;
         render("minMatches" in patch ? 250 : true);
+      } else if ("zoom" in patch || (st.zoom && "highlight" in patch)) {
+        if (!("zoom" in patch)) st.zoom = null;
+        if (!st.brush) brushG.call(brush.move, null);
+        render(true);
+      } else if (st.zoom && ("selected" in patch || "compare" in patch) && rows.some(d => (d.p.id === st.selected || d.p.id === st.compare) && !inView(d))) {
+        store.set({ zoom: null });      // a player picked from search or a shortcut is outside the zoomed area
       } else if ("color" in patch || "labels" in patch) render(false);
       else if ("trend" in patch) renderTrend();
       else if ("brush" in patch && !st.brush) { brushG.call(brush.move, null); restyle(0); }
       else restyle(0);
+      zoomButtons();
     });
     render(false);
     if (store.get().brush) {           // restore a brush from the URL, in data coordinates
@@ -349,9 +378,12 @@
 
   // one way of drawing "value and its 95% range", used by both side panels
   function rangeMark(g, sx, r, value, cy, color = ACCENT) {
-    if (r) g.append("rect").attr("class", "range").attr("x", sx(r[0])).attr("width", Math.max(2, sx(r[1]) - sx(r[0]))).attr("y", cy - 5).attr("height", 10).attr("rx", 2)
-      .attr("fill", TINT[color]).attr("stroke", color).attr("stroke-width", 1.2);
-    g.append("circle").attr("cx", sx(value)).attr("cy", cy).attr("r", 6).attr("fill", TINT[color]).attr("stroke", color).attr("stroke-width", 2);
+    if (r) {   // see-through band so the grey ticks still show, with a solid cap at each end
+      g.append("rect").attr("class", "range").attr("x", sx(r[0])).attr("width", sx(r[1]) - sx(r[0])).attr("y", cy - 5).attr("height", 10)
+        .attr("fill", color).attr("fill-opacity", 0.25);
+      r.forEach(e => g.append("line").attr("x1", sx(e)).attr("x2", sx(e)).attr("y1", cy - 8).attr("y2", cy + 8).attr("stroke", color).attr("stroke-width", 2));
+    }
+    g.append("circle").attr("cx", sx(value)).attr("cy", cy).attr("r", 3).attr("fill", color);
   }
 
   // ======================================================================== player profile (detail on demand)
