@@ -75,18 +75,25 @@
     opts = opts || {};
     const W = opts.width || 760, H = opts.height || 520, m = { l: 70, r: 92, t: 50, b: 80 };
     const yKey = opts.y || "win";
-    // zoom like a map: pinch (or Ctrl + scroll) toward the pointer, two fingers to move around, buttons for a mouse
+    // zoom like a map: pinch toward the pointer, two fingers to move around; + goes into the drawn box or toward the clicked player
     const zoomBar = d3.select(host).append("div").attr("class", "zoom-bar");
     const zoomButton = (label, name, fn) => zoomBar.append("button").attr("type", "button").attr("class", "chip").attr("aria-label", name).text(label).on("click", fn);
     const middle = () => [(m.l + W - m.r) / 2, (m.t + H - m.b) / 2];
-    zoomButton("+", "Zoom in", () => zoomAt(1.6, ...middle()));
+    zoomButton("+", "Zoom in", () => {
+      const st = store.get(), b = st.brush, picked = rows.find(d => d.p.id === st.selected);
+      if (b) {   // zoom to the drawn box, but never closer than the limit
+        const wide = (lo, hi, min) => hi - lo >= min ? [lo, hi] : [(lo + hi - min) / 2, (lo + hi + min) / 2];
+        const [x0, x1] = wide(b.x0, b.x1, 1), [y0, y1] = wide(b.y0, b.y1, 3);
+        store.set({ zoom: { x0, x1, y0, y1 }, brush: null });
+      } else zoomAt(1.6, ...(picked && inView(picked) ? [x(picked.x), y(picked.y)] : middle()));
+    });
     const zoomLess = zoomButton("−", "Zoom out", () => zoomAt(1 / 1.6, ...middle()));
     const zoomOut = zoomButton("Reset zoom", "Reset zoom", () => store.set({ zoom: null }));
     const zoomHint = zoomBar.append("span").attr("class", "tiny");
     function zoomButtons() {
       const on = !!store.get().zoom;
       zoomOut.style("display", on ? null : "none"); zoomLess.property("disabled", !on);
-      zoomHint.text(on ? "Swipe with two fingers to move around." : "Dots stacked? Pinch (or Ctrl + scroll) to zoom.");
+      zoomHint.text(on ? "Swipe with two fingers to move around." : "Pinch to zoom.");
     }
     const svg = d3.select(host).append("svg").attr("class", "chart").attr("viewBox", [0, 0, W, H])
       .attr("role", "img").attr("aria-label", "Scatterplot: one dot per ATP player, 2015 to 2024");
