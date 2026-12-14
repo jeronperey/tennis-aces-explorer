@@ -56,10 +56,15 @@
   // ---------- store (tiny publish/subscribe so linked graphics stay in sync) ----------
   function createStore(init) {
     const state = Object.assign({ measure: "ace", surface: "All", color: true, trend: false, labels: true,
-      selected: null, hover: null, brush: null, highlight: "none", minMatches: null }, init || {});
+      selected: null, hover: null, brush: null, brush2: null, highlight: "none", minMatches: null }, init || {});
     const subs = [];
     return { get: () => state, on: fn => subs.push(fn),
-      set(patch) { const prev = Object.assign({}, state); Object.assign(state, patch); subs.forEach(fn => fn(state, patch, prev)); } };
+      set(patch) {
+        const prev = Object.assign({}, state); Object.assign(state, patch);
+        // a second group only lasts while it is being compared with the first
+        if (state.brush2 && (!state.brush || state.selected != null || state.compare !== "group2" || ["measure", "surface", "minMatches"].some(k => k in patch))) { state.brush2 = null; patch.brush2 = null; }
+        if (state.compare === "group2" && !state.brush2) { state.compare = null; patch.compare = null; }
+        subs.forEach(fn => fn(state, patch, prev)); } };
   }
 
   // ---------- tooltip ----------
@@ -113,7 +118,7 @@
     const readout2 = svg.append("text").attr("class", "small").attr("x", W - m.r).attr("y", 40).attr("text-anchor", "end");
 
     let rows = [];
-    const brush = d3.brush().extent([[m.l, m.t], [W - m.r, H - m.b]]).on("brush end", e => {
+    const brush = d3.brush().keyModifiers(false).filter(e => !e.ctrlKey && !e.button && !e.shiftKey).extent([[m.l, m.t], [W - m.r, H - m.b]]).on("brush end", e => {
       if (!e.sourceEvent) return;                           // ignore programmatic moves
       if (!e.selection) { if (e.type === "end") store.set({ brush: null, selected: null, ...(typeof store.get().compare === "number" ? { compare: null } : {}) }); return; }   // click on the background clears the brush and the selection
       const [[px0, py0], [px1, py1]] = e.selection;
@@ -121,6 +126,36 @@
     });
     brushG.call(brush);
     if (opts.brush === false) brushG.style("display", "none");
+    // the second group: Shift-drag another box (orange)
+    const rect2 = brushG.append("rect").attr("class", "second").attr("pointer-events", "none").attr("fill", "#c2410c").attr("fill-opacity", 0.07)
+      .attr("stroke", "#c2410c").attr("stroke-width", 1.5).attr("stroke-dasharray", "5 3").style("display", "none");
+    function drawSecond(px) {
+      const b = store.get().brush2, p = px || (b && [[x(b.x0), y(b.y1)], [x(b.x1), y(b.y0)]]);
+      rect2.style("display", p ? null : "none");
+      if (p) rect2.attr("x", Math.min(p[0][0], p[1][0])).attr("y", Math.min(p[0][1], p[1][1])).attr("width", Math.abs(p[1][0] - p[0][0])).attr("height", Math.abs(p[1][1] - p[0][1]));
+    }
+    svg.on("mousedown.second", e => {
+      if (!e.shiftKey || e.button || opts.brush === false) return;
+      const at = ev => { const [px, py] = d3.pointer(ev, svg.node()); return [Math.max(m.l, Math.min(W - m.r, px)), Math.max(m.t, Math.min(H - m.b, py))]; };
+      const [sx, sy] = d3.pointer(e, svg.node());
+      if (sx < m.l || sx > W - m.r || sy < m.t || sy > H - m.b) return;
+      e.preventDefault();
+      let drag = null;
+      d3.select(window).on("mousemove.second", ev => {
+        const to = at(ev);
+        if (!drag && Math.hypot(to[0] - sx, to[1] - sy) < 6) return;
+        drag = [[sx, sy], to]; hideTip(); drawSecond(drag);
+      }).on("mouseup.second", () => {
+        d3.select(window).on("mousemove.second mouseup.second", null);
+        if (!drag) return;              // no drag: a Shift-click, which the dot handles
+        const stop = ev => ev.stopPropagation();      // the drag must not also count as a click on a dot
+        window.addEventListener("click", stop, true); setTimeout(() => window.removeEventListener("click", stop, true), 0);
+        const [[ax, ay], [bx, by]] = drag;
+        const b = { x0: x.invert(Math.min(ax, bx)), x1: x.invert(Math.max(ax, bx)), y0: y.invert(Math.max(ay, by)), y1: y.invert(Math.min(ay, by)) };
+        if (store.get().brush) store.set({ brush2: b, compare: "group2", selected: null });
+        else { drawSecond(); box(b); store.set({ brush: b }); }      // no first box yet: this one is the first
+      });
+    });
     let full = null, settle = null;   // the whole view's axis ranges; the timer that saves the zoom once the gesture stops
     function showZoom(z) {
       store.get().zoom = z; hideTip(); render(false);
@@ -215,6 +250,7 @@
       } else legend.append("text").attr("class", "small").text("Each dot is one player");
       renderTrend();
       restyle(dur);
+      drawSecond();
     }
 
     function renderTrend() {
@@ -241,13 +277,15 @@
     // restyle: opacity, ring and labels depend on selection, hover, brush and highlight group
     function restyle(dur) {
       const st = store.get(), grp = GROUPS[st.highlight], fade = st.selected != null && !st.brush && !grp;
-      const dim = d => (grp && !grp.has(d.p.id)) || (st.brush && !inBrush(d, st.brush));
+      const inSecond = d => !!st.brush2 && inBrush(d, st.brush2);
+      const dim = d => (grp && !grp.has(d.p.id)) || (st.brush && !inBrush(d, st.brush) && !inSecond(d));
+      const edge = d => !st.brush2 ? null : inSecond(d) ? "#c2410c" : inBrush(d, st.brush) ? ACCENT : null;   // two groups: ring each dot in its group's colour
       const two = d => d.p.id === st.compare;               // the second player, in the serve view's comparison colour
       dotsG.selectAll("circle").transition("style").duration(dur || 0)
         .attr("r", d => d.p.id === st.selected || two(d) ? 9 : d.p.id === st.hover ? 8 : 5.8)
         .attr("fill", d => d.p.id === st.selected ? TINT[ACCENT] : two(d) ? TINT["#c2410c"] : st.color ? TIER_COLORS[d.p.tier] : "#6b7580")
-        .attr("stroke", d => d.p.id === st.selected ? ACCENT : two(d) ? "#c2410c" : d.p.id === st.hover ? INK : "#4b5563")
-        .attr("stroke-width", d => d.p.id === st.selected || two(d) ? 2.5 : d.p.id === st.hover ? 2 : 0.9)
+        .attr("stroke", d => d.p.id === st.selected ? ACCENT : two(d) ? "#c2410c" : d.p.id === st.hover ? INK : edge(d) || "#4b5563")
+        .attr("stroke-width", d => d.p.id === st.selected || two(d) ? 2.5 : d.p.id === st.hover || edge(d) ? 2 : 0.9)
         .attr("opacity", d => d.p.id === st.selected || two(d) ? 1 : dim(d) ? 0.15 : fade ? 0.45 : 0.92);
       dotsG.selectAll("circle").filter(d => d.p.id === st.selected || two(d) || d.p.id === st.hover).raise();
       drawLabels();
@@ -304,6 +342,7 @@
       else if ("trend" in patch) renderTrend();
       else if ("brush" in patch && !st.brush) { brushG.call(brush.move, null); restyle(0); }
       else restyle(0);
+      drawSecond();
       zoomButtons();
     });
     render(false);
@@ -520,11 +559,13 @@
     const root = d3.select(host).classed("brush-summary", true);
     function render() {
       const st = store.get(); root.selectAll("*").remove();
-      root.append("h3").attr("class", "q").text("Who is in this group?");
-      if (!st.brush) { root.append("p").attr("class", "hint").text("Drag a box on the chart to compare a group."); return; }
+      root.append("h3").attr("class", "q").text(st.brush2 ? "Two groups" : "Who is in this group?");
+      if (!st.brush) { root.append("p").attr("class", "hint").text("Drag a box on the chart to see a group. Then Shift-drag a second box to compare two."); return; }
+      if (st.brush2) { renderTwoGroups(st); return; }
       const all = viewRows(st), b = st.brush, sel = all.filter(d => d.x >= b.x0 && d.x <= b.x1 && d.y >= b.y0 && d.y <= b.y1);
       if (!sel.length) { root.append("p").attr("class", "hint").text("No players in that box."); return; }
       root.append("p").html(`<b>${sel.length} player${sel.length > 1 ? "s" : ""}</b> selected out of ${all.length}.`);
+      root.append("p").attr("class", "tiny").text("Hold Shift and drag a second box to compare two groups.");
       const W = 330, rh = 64, svg = root.append("svg").attr("class", "chart").attr("viewBox", [0, 0, W, rh * 4 + 4]);
       [["ace", "Ace rate"], ["serve", "Serve points won"], ["ret", "Return points won"], ["win", "Match win rate"]].forEach(([k, label], i) => {
         const vals = all.map(d => val(d.p, k, st.surface)), picked = sel.map(d => val(d.p, k, st.surface));
@@ -544,7 +585,33 @@
         list.append("li").append("button").attr("class", "link").text(`${d.p.name} (${f1(d.y)}%)`).on("click", () => store.set({ selected: d.p.id })));
       if (sel.length > 6) root.append("p").attr("class", "tiny").text(`and ${sel.length - 6} more`);
     }
-    store.on((st, patch) => { if ("brush" in patch || "measure" in patch || "surface" in patch || "minMatches" in patch) render(); });
+    // two boxes: the same strips, one mark for each group's average
+    function renderTwoGroups(st) {
+      const all = viewRows(st), inside = b => all.filter(d => d.x >= b.x0 && d.x <= b.x1 && d.y >= b.y0 && d.y <= b.y1);
+      const who = [[inside(st.brush), ACCENT, "Purple group"], [inside(st.brush2), "#c2410c", "Orange group"]];
+      const both = who[0][0].filter(d => who[1][0].some(e => e.p.id === d.p.id)).length;
+      root.append("p").selectAll("span").data(who).join("span").style("color", d => d[1]).style("display", "block").style("font-weight", 700)
+        .text(([sel, , name]) => `${name}: ${sel.length} player${sel.length === 1 ? "" : "s"}`);
+      if (both) root.append("p").attr("class", "tiny").text(`${both} player${both === 1 ? " is" : "s are"} in both boxes.`);
+      root.append("button").attr("type", "button").attr("class", "chip").text("Stop comparing").on("click", () => store.set({ compare: null }));
+      const W = 330, sh = 86, svg = root.append("svg").attr("class", "chart").attr("viewBox", [0, 0, W, sh * 4 + 4]);
+      [["ace", "Ace rate"], ["serve", "Serve points won"], ["ret", "Return points won"], ["win", "Match win rate"]].forEach(([k, label], i) => {
+        const vals = all.map(d => val(d.p, k, st.surface));
+        const two = who.map(([sel, color, name]) => { const v = sel.map(d => val(d.p, k, st.surface)); return { name, color, v: v.length ? d3.mean(v) : null, r: v.length ? meanCI(v) : null }; });
+        const sx = d3.scaleLinear(d3.extent(vals), [8, W - 8]).clamp(true), g = svg.append("g").attr("transform", `translate(0,${i * sh + 4})`);
+        g.append("text").attr("class", "small bold").attr("x", 8).attr("y", 12).text(label);
+        g.selectAll("line.t").data(vals).join("line").attr("class", "t").attr("x1", sx).attr("x2", sx).attr("y1", 20).attr("y2", 46).attr("stroke", "#8a939c").attr("opacity", 0.3);
+        g.append("line").attr("x1", sx(d3.mean(vals))).attr("x2", sx(d3.mean(vals))).attr("y1", 17).attr("y2", 49).attr("stroke", INK).attr("stroke-width", 1.5);
+        two.forEach((t, j) => {
+          g.append("line").attr("x1", 8).attr("x2", W - 8).attr("y1", 25 + j * 16).attr("y2", 25 + j * 16).attr("stroke", GRID);
+          if (t.v != null) rangeMark(g, sx, t.r, t.v, 25 + j * 16, t.color);
+          g.append("text").attr("class", "small").attr("x", 8).attr("y", 62 + j * 16).style("fill", t.color)
+            .text(t.v == null ? `${t.name}: no players` : t.r ? `average ${f1(t.v)}%, likely ${f1(t.r[0])}–${f1(t.r[1])}%` : `one player: ${f1(t.v)}%`);
+        });
+      });
+      root.append("p").attr("class", "tiny").text("Grey ticks: all players · black line: everyone's average · colored dot and bar: each group's average and its 95% range");
+    }
+    store.on((st, patch) => { if ("brush" in patch || "brush2" in patch || "measure" in patch || "surface" in patch || "minMatches" in patch) render(); });
     render();
   }
 

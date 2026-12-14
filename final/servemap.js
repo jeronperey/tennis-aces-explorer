@@ -53,16 +53,21 @@
     const vs = bar.append("input").attr("type", "search").attr("class", "search").attr("placeholder", "Compare with a player…").attr("aria-label", "Compare with a player").attr("list", "names-explorer")
       .on("input change", function () { const p = Aces.findPlayer(this.value); if (p) { store.set({ compare: p.id }); this.value = ""; } });
     bar.append("span").attr("class", "serve-label").text("Try");
-    bar.append("button").attr("type", "button").attr("class", "chip").text("Low-ace winners vs. big servers")
+    // the two shortcuts click on and off, like the "Start here" buttons at the top
+    const groupOn = st => st.compare === "big" && st.selected == null && !!st.brush && st.brush.x0 === 1 && st.brush.x1 === 6 && st.brush.y0 === 55 && st.brush.y1 === 89;
+    const pairOn = st => st.selected === byName.get("John Isner").id && st.compare === byName.get("Roberto Bautista Agut").id;
+    const groupBtn = bar.append("button").attr("type", "button").attr("class", "chip").text("Low-ace winners vs. big servers")
       .on("click", () => {
+        if (groupOn(store.get())) { scatter.box(null); store.set({ brush: null, compare: null }); return; }
         if (store.get().measure !== "ace") store.set({ measure: "ace" });
         const b = { x0: 1, x1: 6, y0: 55, y1: 89 };                  // ace rate under 6% and wins over 55%
         if (store.get().zoom) store.set({ zoom: null });
         scatter.box(b);
         store.set({ brush: b, selected: null, compare: "big", serveMode: "in" });
       });
-    bar.append("button").attr("type", "button").attr("class", "chip").text("Isner vs. Bautista Agut")
+    const pairBtn = bar.append("button").attr("type", "button").attr("class", "chip").text("Isner vs. Bautista Agut")
       .on("click", () => {
+        if (pairOn(store.get())) { store.set({ selected: null, compare: null }); return; }
         if (store.get().brush) scatter.box(null);
         store.set({ brush: null, serveMode: "in", selected: byName.get("John Isner").id, compare: byName.get("Roberto Bautista Agut").id });
       });
@@ -149,21 +154,22 @@
         .style("opacity", 1).style("left", (evt.pageX + 14) + "px").style("top", (evt.pageY - 10) + "px");
     }
 
+    const inBox = (st, b) => viewRows(st).filter(d => d.x >= b.x0 && d.x <= b.x1 && d.y >= b.y0 && d.y <= b.y1).map(d => d.p.id);
+
     function subject(st, mode) {
       if (st.selected != null) return onePlayer(st.selected, st.surface, mode);
-      if (st.brush) {
-        const b = st.brush, ids = viewRows(st).filter(d => d.x >= b.x0 && d.x <= b.x1 && d.y >= b.y0 && d.y <= b.y1).map(d => d.p.id);
-        return manyPlayers(ids, st.surface, mode, "Boxed group");
-      }
+      if (st.brush) return manyPlayers(inBox(st, st.brush), st.surface, mode, st.brush2 ? "Purple group" : "Boxed group");
       return null;
     }
 
     function render() {
       const st = store.get(), mode = st.serveMode || "in", what = mode === "ace" ? "aces" : "serves";
       modes.selectAll("button").attr("aria-pressed", function () { return this.dataset.k === mode; }).classed("on", function () { return this.dataset.k === mode; });
+      [[groupBtn, groupOn(st)], [pairBtn, pairOn(st)]].forEach(([b, on]) => b.classed("on", on).attr("aria-pressed", on));
       const typical = manyPlayers(everyone, st.surface, mode, "Typical player");
       let main = subject(st, mode), other = st.compare == null ? null
-        : st.compare === "big" ? manyPlayers(bigServers, st.surface, mode, "Big servers (10%+ aces)") : onePlayer(st.compare, st.surface, mode);
+        : st.compare === "big" ? manyPlayers(bigServers, st.surface, mode, "Big servers (10%+ aces)")
+        : st.compare === "group2" ? manyPlayers(inBox(st, st.brush2), st.surface, mode, "Orange group") : onePlayer(st.compare, st.surface, mode);
       const enough = s => s && (s.players != null ? s.players > 0 : s.m >= MIN_MATCHES);
       const notes = [];
       const missing = main && !enough(main) ? main : null;   // picked, but not charted enough to draw
