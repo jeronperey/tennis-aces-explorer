@@ -42,6 +42,7 @@
 
   function ServeMap(host, store, scatter) {
     const root = d3.select(host);
+    root.append("p").attr("class", "step").text("Step 3 · How do they serve?");
     root.append("h2").attr("class", "chart-q").text("How do they serve? Do players who win without aces aim differently?");
     const take = root.append("p").attr("class", "insight").attr("aria-live", "polite");
     const bar = root.append("div").attr("class", "serve-controls");
@@ -164,7 +165,8 @@
         : st.compare === "big" ? manyPlayers(bigServers, st.surface, mode, "Big servers (10%+ aces)") : onePlayer(st.compare, st.surface, mode);
       const enough = s => s && (s.players != null ? s.players > 0 : s.m >= MIN_MATCHES);
       const notes = [];
-      [main, other].forEach(s => { if (s && !enough(s)) notes.push(`${s.name} has ${s.m} charted match${s.m === 1 ? "" : "es"} here, too few to draw.`);
+      const missing = main && !enough(main) ? main : null;   // picked, but not charted enough to draw
+      [main, other].forEach(s => { if (s && s !== missing && !enough(s)) notes.push(`${s.name} has ${s.m} charted match${s.m === 1 ? "" : "es"} here, too few to draw.`);
         else if (s && mode === "ace" && s.players == null && s.n < FEW_ACES) notes.push(`Only ${s.n} charted aces for ${s.name}, so read with care.`); });
       if (!enough(main)) main = null;
       if (!enough(other)) other = null;
@@ -189,12 +191,15 @@
       });
       const key = ([fill, edge], s) => `<span><i style="background:${fill};border:2px solid ${edge}"></i>${s.name} <small>${s.players != null ? s.players + " players" : s.m + " charted matches"}${mode === "ace" && s.n != null ? ", " + s.n + " aces" : ""}</small></span>`;
       legend.html(key(main ? BAR.main : BAR.typical, first) + (other ? key(BAR.other, other) : "") + (main ? `<span><i class="point"></i>Typical player</span>` : "") + `<span>Black line: 95% range</span>`);
-      take.html(sentence(st, main, other, typical, what) + (notes.length ? ` <em>${notes.join(" ")}</em>` : ""));
+      take.html(sentence(st, main, other, typical, what, missing) + (notes.length ? ` <em>${notes.join(" ")}</em>` : ""));
     }
 
     // the takeaway: the biggest gap, and only when the ranges say it is more than chance
-    function sentence(st, main, other, typical, what) {
+    function sentence(st, main, other, typical, what, missing) {
       const where = st.surface === "All" ? "" : ` on ${st.surface.toLowerCase()} courts`;
+      if (missing) return `<b>No serve data for ${missing.players != null ? "this group" : missing.name}${where}.</b> ` +
+        (missing.players != null ? "None of these players has 5 charted matches." : `Volunteers charted ${missing.m} of their matches, and 5 are needed.`) +
+        " Grey bars show the typical player.";
       if (!main) return `Click a dot, or drag a box around a group, to see where their ${what} go${where}. Grey bars show the typical player.`;
       const ref = other || typical;
       const gaps = d3.range(6).map(i => { const a = main.zones[i], b = ref.zones[i];

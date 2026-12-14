@@ -127,7 +127,11 @@
       const dots = dotsG.selectAll("circle").data(rows, d => d.p.id);
       dots.exit().remove();
       const enter = dots.enter().append("circle").attr("cx", d => x(d.x)).attr("cy", d => y(d.y)).attr("r", 0)
-        .on("mouseenter", (e, d) => { store.set({ hover: d.p.id }); showTip(e, tipHtml(d)); })
+        .on("mouseenter", (e, d) => {
+          showTip(e, tipHtml(d));
+          // raising a dot can fire mouseenter again on it; redrawing each time would loop and swallow the click
+          if (store.get().hover !== d.p.id) store.set({ hover: d.p.id });
+        })
         .on("mousemove", (e, d) => showTip(e, tipHtml(d)))
         .on("mouseleave", () => { store.set({ hover: null }); hideTip(); })
         .on("click", (e, d) => {
@@ -168,7 +172,8 @@
     function tipHtml(d) {
       const st = store.get();
       return `<b>${d.p.name}</b><br>${MEASURES[st.measure].label}: ${f1(d.x)}%<br>${MEASURES[yKey].label}: ${f1(d.y)}%${yKey === "win" ? ` (95% range ${f1(winCI(d.y, d.n)[0])}–${f1(winCI(d.y, d.n)[1])}%)` : ""}<br>` +
-             `${f0(d.n)} matches · ${TIER_LABEL[d.p.tier]}`;
+             `${f0(d.n)} matches · ${TIER_LABEL[d.p.tier]}` +
+             (Object.values(SERVES[d.p.id] || {}).reduce((t, c) => t + c.m, 0) < 5 ? "<br><i>No serve data (too few charted matches)</i>" : "");
     }
 
     // restyle: opacity, ring and labels depend on selection, hover, brush and highlight group
