@@ -89,8 +89,6 @@
         const w = boxW / 3, cell = g.append("g").attr("transform", `translate(${col * w},0)`);
         cell.append("rect").attr("class", "glow").attr("x", 2).attr("y", top + 2).attr("width", w - 4).attr("height", net - top - 2);
         if (col) cell.append("line").attr("y1", top).attr("y2", net).attr("stroke", "#c3c8ce");   // solid, so dashes only ever mean "typical player"
-        cell.append("text").attr("x", w / 2).attr("y", net + 26).attr("text-anchor", "middle").attr("fill", INK).attr("font-weight", 700).attr("font-size", 16).text(dir === 2 ? "T" : dir === 1 ? "Body" : "Wide");
-        cell.append("text").attr("x", w / 2).attr("y", net + 43).attr("text-anchor", "middle").attr("fill", MUTED).attr("font-size", 12).text(HINT[dir]);
         cells.push({ zone: s * 3 + dir, side, dir: DIRS[dir], w, g: cell, x: x0[s] + col * w, at: x0[s] + col * w + w / 2, s });
       });
     });
@@ -111,11 +109,15 @@
       .text("Each box adds up to 100% · point at a lane to see that serve");
     svg.append("defs").append("marker").attr("id", "serve-tip").attr("viewBox", "0 0 10 10").attr("refX", 8).attr("refY", 5).attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto")
       .append("path").attr("d", "M0,0L10,5L0,10Z").attr("fill", INK);
-    // the serve path shows only above the net (so it never runs through the words) and sits behind the bars
-    svg.select("defs").append("clipPath").attr("id", "serve-above-net").append("rect").attr("width", W).attr("height", net);
-    const path = svg.append("path").attr("class", "serve-path").attr("clip-path", "url(#serve-above-net)").attr("fill", "none").attr("stroke", INK).attr("stroke-width", 2.5).attr("marker-end", "url(#serve-tip)").style("display", "none");
+    // the path from the server to the lane you point at, drawn behind the bars and words
+    const route = (s, tx) => { const [hx, hy] = HOME[s]; return `M${hx},${hy - 9}Q${(hx + tx) / 2},${net - 40} ${tx},${top + 14}`; };
+    const path = svg.append("path").attr("class", "serve-path").attr("fill", "none").attr("stroke", INK).attr("stroke-width", 2.5).attr("marker-end", "url(#serve-tip)").style("display", "none");
     cells.forEach(c => {
       c.top = svg.append("g").attr("transform", `translate(${c.x},0)`).attr("pointer-events", "none");
+      const word = (dy, size, fill, weight, text) => c.top.append("text").attr("x", c.w / 2).attr("y", net + dy).attr("text-anchor", "middle").attr("font-size", size).attr("font-weight", weight)
+        .attr("fill", fill).attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 6).text(text);
+      word(26, 16, INK, 700, c.dir === "T" ? "T" : c.dir === "body" ? "Body" : "Wide");
+      word(43, 12, MUTED, 400, HINT[DIRS.indexOf(c.dir)]);
       c.typ = c.top.append("path").attr("fill", INK);   // the typical player: a small pointer beside the bars, never across them
       c.bars = [0, 1].map(k => {
         const g = c.top.append("g");
@@ -129,8 +131,7 @@
       cells.forEach(c => c.g.classed("lit", c.zone === zone));
       const c = cells.find(d => d.zone === zone);
       if (!c) { path.style("display", "none"); return; }
-      const [hx, hy] = HOME[c.s];
-      path.style("display", null).attr("d", `M${hx},${hy - 9}Q${(hx + c.at) / 2},${net - 40} ${c.at},${top + 14}`);
+      path.style("display", null).attr("d", route(c.s, c.at));
     };
     cells.forEach(c => c.g.append("rect").attr("width", c.w).attr("y", top).attr("height", net - top + 50).attr("fill", "transparent").attr("tabindex", 0)
       .attr("aria-label", `${c.side} side, ${WORDS[c.dir]}`)
