@@ -3,6 +3,8 @@
 // selecting or hovering a player in one graphic highlights the same player in the others.
 (function () {
   const INK = "#1f2328", MUTED = "#5b626b", GRID = "#d9dde1", ACCENT = "#6d28d9";
+  // selected players look like the Step 2 bars: a light tint with a darker edge
+  const TINT = { "#6d28d9": "#a78bfa", "#c2410c": "#fdba74" };
   const TIER_COLORS = { "Top 10": "#08306b", "11-50": "#4f86c6", "51+": "#a9c1de" };
   const TIER_LABEL = { "Top 10": "Reached top 10", "11-50": "Best rank 11–50", "51+": "Best rank 51+" };
   const TIER_ORDER = ["Top 10", "11-50", "51+"];
@@ -183,8 +185,8 @@
       const two = d => d.p.id === st.compare;               // the second player, in the serve view's comparison colour
       dotsG.selectAll("circle").transition("style").duration(dur || 0)
         .attr("r", d => d.p.id === st.selected || two(d) ? 9 : d.p.id === st.hover ? 8 : 5.8)
-        .attr("fill", d => d.p.id === st.selected ? ACCENT : two(d) ? "#c2410c" : st.color ? TIER_COLORS[d.p.tier] : "#6b7580")
-        .attr("stroke", d => d.p.id === st.selected || two(d) ? "#fff" : d.p.id === st.hover ? INK : "#4b5563")
+        .attr("fill", d => d.p.id === st.selected ? TINT[ACCENT] : two(d) ? TINT["#c2410c"] : st.color ? TIER_COLORS[d.p.tier] : "#6b7580")
+        .attr("stroke", d => d.p.id === st.selected ? ACCENT : two(d) ? "#c2410c" : d.p.id === st.hover ? INK : "#4b5563")
         .attr("stroke-width", d => d.p.id === st.selected || two(d) ? 2.5 : d.p.id === st.hover ? 2 : 0.9)
         .attr("opacity", d => d.p.id === st.selected || two(d) ? 1 : dim(d) ? 0.15 : fade ? 0.45 : 0.92);
       dotsG.selectAll("circle").filter(d => d.p.id === st.selected || two(d) || d.p.id === st.hover).raise();
@@ -347,11 +349,9 @@
 
   // one way of drawing "value and its 95% range", used by both side panels
   function rangeMark(g, sx, r, value, cy, color = ACCENT) {
-    if (r) {
-      g.append("line").attr("class", "range").attr("x1", sx(r[0])).attr("x2", sx(r[1])).attr("y1", cy).attr("y2", cy).attr("stroke", color).attr("stroke-width", 4);
-      r.forEach(e => g.append("line").attr("x1", sx(e)).attr("x2", sx(e)).attr("y1", cy - 7).attr("y2", cy + 7).attr("stroke", color).attr("stroke-width", 2));
-    }
-    g.append("circle").attr("cx", sx(value)).attr("cy", cy).attr("r", 5).attr("fill", color).attr("stroke", "#fff").attr("stroke-width", 1.5);
+    if (r) g.append("rect").attr("class", "range").attr("x", sx(r[0])).attr("width", Math.max(2, sx(r[1]) - sx(r[0]))).attr("y", cy - 5).attr("height", 10).attr("rx", 2)
+      .attr("fill", TINT[color]).attr("stroke", color).attr("stroke-width", 1.2);
+    g.append("circle").attr("cx", sx(value)).attr("cy", cy).attr("r", 6).attr("fill", TINT[color]).attr("stroke", color).attr("stroke-width", 2);
   }
 
   // ======================================================================== player profile (detail on demand)
@@ -373,6 +373,7 @@
         g.selectAll("line.t").data(all).join("line").attr("class", "t").attr("x1", sx).attr("x2", sx).attr("y1", 20).attr("y2", 46).attr("stroke", "#8a939c").attr("opacity", 0.3);
         g.append("line").attr("x1", sx(d3.median(all))).attr("x2", sx(d3.median(all))).attr("y1", 17).attr("y2", 49).attr("stroke", INK).attr("stroke-width", 1.5);
         two.forEach((t, j) => {
+          g.append("line").attr("x1", 8).attr("x2", W - 8).attr("y1", 25 + j * 16).attr("y2", 25 + j * 16).attr("stroke", GRID);
           if (t.v != null) rangeMark(g, sx, t.r, t.v, 25 + j * 16, t.color);
           g.append("text").attr("class", "small").attr("x", 8).attr("y", 62 + j * 16).style("fill", t.color)
             .text(t.v == null ? `${t.p.name}: too few matches` : `${f1(t.v)}%, likely ${f1(t.r[0])}–${f1(t.r[1])}%`);
@@ -423,7 +424,7 @@
         const row = root.append("div").attr("class", "bar-row");
         row.append("div").attr("class", "bar-text").html(`${t} <span class="tiny">(${f0(n)} matches${n < 20 ? ", small sample" : ""})</span>`);
         const track = row.append("div").attr("class", "track");
-        track.append("div").attr("class", "fill").style("width", (v || 0) + "%").style("background", c);
+        track.append("div").attr("class", "fill").style("width", (v || 0) + "%").style("background", TINT[c]).style("border", "1.5px solid " + c);
         track.append("span").attr("class", "val").text(v == null ? "–" : f1(v) + "%");
         if (v != null) { const r = winCI(v, n); row.append("div").attr("class", "tiny").text(`likely between ${f1(r[0])}% and ${f1(r[1])}%`); }
       });
