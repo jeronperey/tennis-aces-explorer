@@ -226,7 +226,9 @@
       const b = store.get().brush;
       brushG.call(brush.move, [[x(b.x0), y(b.y1)], [x(b.x1), y(b.y0)]]);
     }
-    return { rows: () => rows, x, y };
+    // draw (or remove) the drag box from a button, the same way a drag would
+    const box = b => brushG.call(brush.move, b ? [[x(b.x0), y(b.y1)], [x(b.x1), y(b.y0)]] : null);
+    return { rows: () => rows, x, y, box };
   }
 
   // ======================================================================== match-level bars (Assignment 2 result)
@@ -492,7 +494,7 @@
       const dl = root.append("datalist").attr("id", "names-" + (opts.id || "x"));
       dl.selectAll("option").data(DATA.players.map(p => p.name).sort()).join("option").attr("value", d => d);
       row.append("input").attr("type", "search").attr("class", "search").attr("placeholder", "Find a player…").attr("aria-label", "Find a player").attr("list", "names-" + (opts.id || "x"))
-        .on("change", function () { const p = byName.get(this.value); if (p) { store.set({ selected: p.id }); this.value = ""; } });
+        .on("input change", function () { const p = findPlayer(this.value); if (p) { store.set({ selected: p.id }); this.value = ""; } });
       row.append("button").attr("class", "chip reset").attr("type", "button").text("Reset").on("click", () => {
         store.set({ measure: "ace", surface: "All", color: true, trend: false, labels: true, selected: null, brush: null, highlight: "none", minMatches: null });
         root.selectAll("input[type=checkbox]").property("checked", function () { return store.get()[this.dataset.key]; }); syncs.forEach(f => f());
@@ -502,5 +504,13 @@
     return { sync: () => syncs.forEach(f => f()) };
   }
 
-  window.Aces = { DATA, createStore, Scatter, MatchChart, Dumbbell, Profile, BrushSummary, Insight, Presets, Controls, viewRows, byName, byId, MEASURES, GROUPS, SURF_COLORS };
+  // search that forgives capitals and accents, and accepts a last name when only one player has it
+  function findPlayer(text) {
+    const k = s => s.normalize("NFKD").replace(/[^a-zA-Z]/g, "").toLowerCase(), q = k(text);
+    if (q.length < 4) return null;
+    const full = DATA.players.filter(p => k(p.name) === q), last = DATA.players.filter(p => k(lastName(p.name)) === q);
+    return full[0] || (last.length === 1 ? last[0] : null);
+  }
+
+  window.Aces = { findPlayer, DATA, createStore, Scatter, MatchChart, Dumbbell, Profile, BrushSummary, Insight, Presets, Controls, viewRows, byName, byId, MEASURES, GROUPS, SURF_COLORS };
 })();
