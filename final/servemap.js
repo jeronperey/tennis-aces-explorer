@@ -6,6 +6,8 @@
   const MIN_MATCHES = 5, FEW_ACES = 20;
   const MAIN = "#6d28d9", OTHER = "#c2410c", INK = "#1f2328", MUTED = "#5b626b";
   const FILL = { All: "#f4f5f6", Hard: "#e6edf8", Clay: "#f8e9e3", Grass: "#e8f4e6" };   // the court button picks the court colour
+  // Bars are a light tint with a dark edge, so the black 95% lines stay easy to see on top of them
+  const BAR = { main: ["#a78bfa", MAIN], other: ["#fdba74", OTHER], typical: ["#c5cad1", "#6b7280"] };
   const DIRS = ["wide", "body", "T"], SIDES = ["deuce", "ad"];
   const WORDS = { wide: "out wide", body: "into the body", T: "down the T" };
   const pct = v => Math.round(v) + "%";
@@ -66,7 +68,7 @@
     const legend = root.append("p").attr("class", "serve-legend");
 
     // A half court seen from the server's end: the two service boxes share the center line, the net is the bars' baseline
-    const W = 860, H = 400, top = 92, net = 292, boxW = 400, x0 = [30, 430];
+    const W = 860, H = 450, top = 92, net = 342, boxW = 400, x0 = [46, 448];
     const y = d3.scaleLinear([0, 100], [net, top + 6]);
     const svg = root.append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("class", "serve-svg").attr("role", "img");
     // wide is on the outside of each box, the T is next to the center line, the body is between them (where the returner is)
@@ -76,6 +78,7 @@
     SIDES.forEach((side, s) => {
       const g = svg.append("g").attr("transform", `translate(${x0[s]},0)`);
       g.append("rect").attr("class", "box").attr("y", top).attr("width", boxW).attr("height", net - top);
+      y.ticks(5).filter(v => v).forEach(v => g.append("line").attr("x2", boxW).attr("y1", y(v)).attr("y2", y(v)).attr("stroke", "#d3d8de"));   // gridlines
       g.append("text").attr("x", boxW / 2).attr("y", 18).attr("text-anchor", "middle").attr("font-weight", 700).attr("font-size", 15).attr("fill", INK)
         .text(side === "deuce" ? "Served from the right (deuce side)" : "Served from the left (ad side)");
       const who = g.append("g").attr("transform", `translate(${boxW / 2},${top - 44})`).attr("fill", "#8b929a");   // the returner
@@ -85,16 +88,19 @@
       ORDER[s].forEach((dir, col) => {
         const w = boxW / 3, cell = g.append("g").attr("transform", `translate(${col * w},0)`);
         cell.append("rect").attr("class", "glow").attr("x", 2).attr("y", top + 2).attr("width", w - 4).attr("height", net - top - 2);
-        if (col) cell.append("line").attr("y1", top).attr("y2", net).attr("stroke", "#c3c8ce").attr("stroke-dasharray", "4 4");
+        if (col) cell.append("line").attr("y1", top).attr("y2", net).attr("stroke", "#c3c8ce");   // solid, so dashes only ever mean "typical player"
         cell.append("text").attr("x", w / 2).attr("y", net + 26).attr("text-anchor", "middle").attr("fill", INK).attr("font-weight", 700).attr("font-size", 16).text(dir === 2 ? "T" : dir === 1 ? "Body" : "Wide");
         cell.append("text").attr("x", w / 2).attr("y", net + 43).attr("text-anchor", "middle").attr("fill", MUTED).attr("font-size", 12).text(HINT[dir]);
-        cells.push({ zone: s * 3 + dir, side, dir: DIRS[dir], w, g: cell, at: x0[s] + col * w + w / 2, s });
+        cells.push({ zone: s * 3 + dir, side, dir: DIRS[dir], w, g: cell, x: x0[s] + col * w, at: x0[s] + col * w + w / 2, s });
       });
     });
     // court lines: service line, both sidelines, the shared center line, then the net
     svg.append("path").attr("fill", "none").attr("stroke", "#6b7280").attr("stroke-width", 2.5).attr("d", `M${x0[0]},${net}V${top}H${x0[1] + boxW}V${net}M${x0[1]},${top}V${net}`);
     svg.append("rect").attr("x", 10).attr("y", net).attr("width", W - 20).attr("height", 5).attr("fill", INK);
     svg.append("text").attr("x", 10).attr("y", net + 18).attr("font-size", 12).attr("fill", MUTED).text("net");
+    // the y-axis: what the bar heights mean
+    y.ticks(5).forEach(v => svg.append("text").attr("x", x0[0] - 6).attr("y", v ? y(v) + 4 : net - 3).attr("text-anchor", "end").attr("font-size", 12).attr("fill", MUTED).text(v + "%"));
+    svg.append("text").attr("x", 4).attr("y", top - 10).attr("font-size", 12).attr("fill", MUTED).text("% of serves");
     // where the server stands: across the net, on the opposite side from the box they aim at
     const HOME = [[590, H - 26], [270, H - 26]];
     HOME.forEach(([hx, hy], s) => {
@@ -105,16 +111,19 @@
       .text("Each box adds up to 100% · point at a lane to see that serve");
     svg.append("defs").append("marker").attr("id", "serve-tip").attr("viewBox", "0 0 10 10").attr("refX", 8).attr("refY", 5).attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto")
       .append("path").attr("d", "M0,0L10,5L0,10Z").attr("fill", INK);
+    // the serve path shows only above the net (so it never runs through the words) and sits behind the bars
+    svg.select("defs").append("clipPath").attr("id", "serve-above-net").append("rect").attr("width", W).attr("height", net);
+    const path = svg.append("path").attr("class", "serve-path").attr("clip-path", "url(#serve-above-net)").attr("fill", "none").attr("stroke", INK).attr("stroke-width", 2.5).attr("marker-end", "url(#serve-tip)").style("display", "none");
     cells.forEach(c => {
-      c.typ = c.g.append("line").attr("stroke", INK).attr("stroke-width", 2).attr("stroke-dasharray", "6 3");
+      c.top = svg.append("g").attr("transform", `translate(${c.x},0)`).attr("pointer-events", "none");
+      c.typ = c.top.append("path").attr("fill", INK);   // the typical player: a small pointer beside the bars, never across them
       c.bars = [0, 1].map(k => {
-        const g = c.g.append("g");
-        return { g, rect: g.append("rect").attr("y", net).attr("height", 0).attr("fill", k ? OTHER : MAIN),
-          err: g.append("path").attr("fill", "none").attr("stroke", INK).attr("stroke-width", 1.4),
+        const g = c.top.append("g");
+        return { g, rect: g.append("rect").attr("y", net).attr("height", 0).attr("stroke-width", 1.5),
+          err: g.append("path").attr("fill", "none").attr("stroke", INK).attr("stroke-width", 2),
           val: g.append("text").attr("text-anchor", "middle").attr("font-weight", 700).attr("font-size", 15).attr("fill", INK).attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 3) };
       });
     });
-    const path = svg.append("path").attr("class", "serve-path").attr("fill", "none").attr("stroke", INK).attr("stroke-width", 2.5).attr("stroke-dasharray", "7 5").attr("marker-end", "url(#serve-tip)").style("display", "none");
     // light one lane and draw the serve that goes there (details on demand)
     const light = zone => {
       cells.forEach(c => c.g.classed("lit", c.zone === zone));
@@ -165,19 +174,20 @@
       svg.attr("aria-label", `Share of ${what} by direction for ${first.name}` + (other ? ` and ${other.name}` : ""));
       cells.forEach(c => {
         const t = typical.zones[c.zone];
-        c.typ.attr("x1", 6).attr("x2", c.w - 6).attr("y1", y(t ? t.v : 0)).attr("y2", y(t ? t.v : 0)).style("display", t && main ? null : "none");
+        c.typ.attr("d", t ? `M3,${y(t.v) - 7}L16,${y(t.v)}L3,${y(t.v) + 7}Z` : null).style("display", t && main ? null : "none");
         [first, other].forEach((s, k) => {
           const b = c.bars[k], z = s && s.zones[c.zone], bw = other ? 44 : 64, cx = other ? c.w / 2 + (k ? 25 : -25) : c.w / 2;
           b.g.style("display", z ? null : "none");
           if (!z) return;
-          b.rect.attr("fill", k ? OTHER : main ? MAIN : "#8b929a").transition().duration(ms(450)).attr("x", cx - bw / 2).attr("width", bw).attr("y", y(z.v)).attr("height", net - y(z.v));
+          const [fill, edge] = k ? BAR.other : main ? BAR.main : BAR.typical;
+          b.rect.attr("fill", fill).attr("stroke", edge).transition().duration(ms(450)).attr("x", cx - bw / 2).attr("width", bw).attr("y", y(z.v)).attr("height", net - y(z.v));
           const lo = y(Math.max(0, z.lo)), hi = y(Math.min(100, z.hi));
           b.err.attr("d", `M${cx},${lo}V${hi}M${cx - 8},${lo}h16M${cx - 8},${hi}h16`);
           b.val.attr("x", cx).attr("y", Math.min(net - 4, hi - 6)).text(pct(z.v));
         });
       });
-      const key = (color, s) => `<span><i style="background:${color}"></i>${s.name} <small>${s.players != null ? s.players + " players" : s.m + " charted matches"}${mode === "ace" && s.n != null ? ", " + s.n + " aces" : ""}</small></span>`;
-      legend.html(key(main ? MAIN : "#8b929a", first) + (other ? key(OTHER, other) : "") + (main ? `<span><i class="dash"></i>Typical player</span>` : "") + `<span>Black line: 95% range</span>`);
+      const key = ([fill, edge], s) => `<span><i style="background:${fill};border:2px solid ${edge}"></i>${s.name} <small>${s.players != null ? s.players + " players" : s.m + " charted matches"}${mode === "ace" && s.n != null ? ", " + s.n + " aces" : ""}</small></span>`;
+      legend.html(key(main ? BAR.main : BAR.typical, first) + (other ? key(BAR.other, other) : "") + (main ? `<span><i class="point"></i>Typical player</span>` : "") + `<span>Black line: 95% range</span>`);
       take.html(sentence(st, main, other, typical, what) + (notes.length ? ` <em>${notes.join(" ")}</em>` : ""));
     }
 
