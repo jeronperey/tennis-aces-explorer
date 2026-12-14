@@ -90,7 +90,7 @@
     let rows = [];
     const brush = d3.brush().extent([[m.l, m.t], [W - m.r, H - m.b]]).on("brush end", e => {
       if (!e.sourceEvent) return;                           // ignore programmatic moves
-      if (!e.selection) { if (e.type === "end") store.set({ brush: null, selected: null }); return; }   // click on the background clears the brush and the selection
+      if (!e.selection) { if (e.type === "end") store.set({ brush: null, selected: null, ...(typeof store.get().compare === "number" ? { compare: null } : {}) }); return; }   // click on the background clears the brush and the selection
       const [[px0, py0], [px1, py1]] = e.selection;
       store.set({ brush: { x0: x.invert(px0), x1: x.invert(px1), y0: y.invert(py1), y1: y.invert(py0) } });
     });
@@ -130,7 +130,14 @@
         .on("mouseenter", (e, d) => { store.set({ hover: d.p.id }); showTip(e, tipHtml(d)); })
         .on("mousemove", (e, d) => showTip(e, tipHtml(d)))
         .on("mouseleave", () => { store.set({ hover: null }); hideTip(); })
-        .on("click", (e, d) => { e.stopPropagation(); store.set({ selected: store.get().selected === d.p.id ? null : d.p.id }); });
+        .on("click", (e, d) => {
+          e.stopPropagation();
+          const st = store.get(), id = d.p.id;
+          if (e.shiftKey && st.selected != null && st.selected !== id) { store.set({ compare: st.compare === id ? null : id }); return; }   // Shift-click adds a second player
+          const patch = { selected: st.selected === id ? null : id };
+          if (typeof st.compare === "number") patch.compare = null;     // a plain click replaces the selection
+          store.set(patch);
+        });
       enter.merge(dots).transition("move").duration(dur).attr("cx", d => x(d.x)).attr("cy", d => y(d.y));   // named: restyle() runs its own transition and would cancel this one
       legend.selectAll("*").remove();
       if (st.color) {
@@ -168,13 +175,14 @@
     function restyle(dur) {
       const st = store.get(), grp = GROUPS[st.highlight], fade = st.selected != null && !st.brush && !grp;
       const dim = d => (grp && !grp.has(d.p.id)) || (st.brush && !inBrush(d, st.brush));
+      const two = d => d.p.id === st.compare;               // the second player, in the serve view's comparison colour
       dotsG.selectAll("circle").transition("style").duration(dur || 0)
-        .attr("r", d => d.p.id === st.selected ? 9 : d.p.id === st.hover ? 8 : 5.8)
-        .attr("fill", d => d.p.id === st.selected ? ACCENT : st.color ? TIER_COLORS[d.p.tier] : "#6b7580")
-        .attr("stroke", d => d.p.id === st.selected ? "#fff" : d.p.id === st.hover ? INK : "#4b5563")
-        .attr("stroke-width", d => d.p.id === st.selected ? 2.5 : d.p.id === st.hover ? 2 : 0.9)
-        .attr("opacity", d => d.p.id === st.selected ? 1 : dim(d) ? 0.15 : fade ? 0.45 : 0.92);
-      dotsG.selectAll("circle").filter(d => d.p.id === st.selected || d.p.id === st.hover).raise();
+        .attr("r", d => d.p.id === st.selected || two(d) ? 9 : d.p.id === st.hover ? 8 : 5.8)
+        .attr("fill", d => d.p.id === st.selected ? ACCENT : two(d) ? "#c2410c" : st.color ? TIER_COLORS[d.p.tier] : "#6b7580")
+        .attr("stroke", d => d.p.id === st.selected || two(d) ? "#fff" : d.p.id === st.hover ? INK : "#4b5563")
+        .attr("stroke-width", d => d.p.id === st.selected || two(d) ? 2.5 : d.p.id === st.hover ? 2 : 0.9)
+        .attr("opacity", d => d.p.id === st.selected || two(d) ? 1 : dim(d) ? 0.15 : fade ? 0.45 : 0.92);
+      dotsG.selectAll("circle").filter(d => d.p.id === st.selected || two(d) || d.p.id === st.hover).raise();
       drawLabels();
     }
 
@@ -184,16 +192,16 @@
       (opts.annotate || []).forEach(n => names.add(n));
       if (st.labels && !opts.annotate) NOTABLE.forEach(n => names.add(n));
       if (grp) grp.forEach(id => names.add(byId.get(id).name));
-      [st.selected, st.hover].forEach(id => { if (id != null && byId.has(id)) names.add(byId.get(id).name); });
+      [st.selected, st.compare, st.hover].forEach(id => { if (id != null && byId.has(id)) names.add(byId.get(id).name); });
       // corner notes count as taken space, so a name never sits on top of one
       const placed = notes.selectAll("text").nodes().map(n => { const b = n.getBBox(); return [b.x, b.y, b.width, b.height]; }), out = [];
       const base = new Set(names); if (st.hover != null && byId.has(st.hover) && !(grp && grp.has(st.hover)) && !NOTABLE.includes(byId.get(st.hover).name)) base.delete(byId.get(st.hover).name);
-      const priority = d => (d.p.id === st.selected ? 0 : base.has(d.p.name) ? 1 : 2);   // hovering never pushes the other names around
+      const priority = d => (d.p.id === st.selected || d.p.id === st.compare ? 0 : base.has(d.p.name) ? 1 : 2);   // hovering never pushes the other names around
       const cands = [[10, 4, "start"], [-10, 4, "end"], [0, -13, "middle"], [0, 23, "middle"], [9, -10, "start"], [-9, -10, "end"], [9, 19, "start"], [-9, 19, "end"],
         [0, -30, "middle"], [0, 40, "middle"], [18, -26, "start"], [-18, -26, "end"], [18, 36, "start"], [-18, 36, "end"], [0, -47, "middle"], [0, 57, "middle"]];
       rows.filter(d => names.has(d.p.name)).sort((a, b) => priority(a) - priority(b)).forEach(d => {
         // the selected player gets a call-out with their numbers (the takeaway lives in the chart, not only in the side panel)
-        const sel = d.p.id === st.selected, text = sel ? `${lastName(d.p.name)}: ${f1(d.x)}% · wins ${f1(d.y)}%` : lastName(d.p.name);
+        const sel = d.p.id === st.selected || d.p.id === st.compare, text = sel ? `${lastName(d.p.name)}: ${f1(d.x)}% · wins ${f1(d.y)}%` : lastName(d.p.name);
         const w = text.length * (sel ? 8 : 7.4) + 6, h = 15, px = x(d.x), py = y(d.y);
         let best = null;
         for (const [dx, dy, anchor] of cands) {
@@ -208,8 +216,8 @@
       });
       labG.selectAll("text").data(out, o => o.d.p.id).join("text").attr("class", "dot-label")
         .attr("x", o => o.x).attr("y", o => o.y).attr("text-anchor", o => o.anchor)
-        .attr("fill", o => o.d.p.id === store.get().selected ? ACCENT : INK)
-        .attr("font-weight", o => o.d.p.id === store.get().selected ? 800 : 600).text(o => o.text);
+        .attr("fill", o => o.d.p.id === store.get().selected ? ACCENT : o.d.p.id === store.get().compare ? "#c2410c" : INK)
+        .attr("font-weight", o => o.d.p.id === store.get().selected || o.d.p.id === store.get().compare ? 800 : 600).text(o => o.text);
     }
 
     store.on((st, patch) => {
